@@ -1,4 +1,4 @@
 /target/
-/.env
+
 /.venv/
 __pycache__/
