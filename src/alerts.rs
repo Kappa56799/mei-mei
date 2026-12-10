@@ -10,7 +10,6 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use tempfile::NamedTempFile;
 
 use crate::{
     RAM_CAPACITIES, Refresh,
@@ -488,12 +487,7 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
 }
 
 fn save_json(path: &Path, value: &impl Serialize) -> Result<()> {
-    let dir = path.parent().context("missing alert state directory")?;
-    let mut file = NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(file.as_file_mut(), value)?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    Ok(())
+    crate::fsutil::write_atomic(path, |file| Ok(serde_json::to_writer(file, value)?))
 }
 
 #[cfg(test)]

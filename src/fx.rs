@@ -2,7 +2,6 @@ use std::{fs, io::Write, path::Path, sync::LazyLock, time::Duration};
 
 use anyhow::{Context, Result, ensure};
 use regex::Regex;
-use tempfile::NamedTempFile;
 
 const ECB_DAILY: &str = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 const SCALE: u128 = 1_000_000;
@@ -46,11 +45,7 @@ pub fn save(path: &Path, xml: &str) -> Result<()> {
         .parent()
         .context("missing exchange rate cache directory")?;
     fs::create_dir_all(dir)?;
-    let mut file = NamedTempFile::new_in(dir)?;
-    file.write_all(xml.as_bytes())?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    Ok(())
+    crate::fsutil::write_atomic(path, |file| Ok(file.write_all(xml.as_bytes())?))
 }
 
 pub(super) fn parse(xml: &str) -> Result<Rate> {

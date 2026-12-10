@@ -1,6 +1,7 @@
 mod alerts;
 mod catalog;
 mod discord;
+mod fsutil;
 mod fx;
 mod state;
 

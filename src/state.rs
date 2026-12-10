@@ -8,7 +8,6 @@ use std::{
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use tempfile::NamedTempFile;
 
 use crate::catalog::{Category, Offer, Retailer};
 
@@ -133,7 +132,7 @@ pub fn update(
         lock.lock()?;
         let mut saved = load(path)?;
         saved[index].record(retailer, offers.take().unwrap(), complete);
-        let result = write(path, dir, &saved);
+        let result = write(path, &saved);
         state[index] = std::mem::take(&mut saved[index]);
         result
     })();
@@ -143,12 +142,8 @@ pub fn update(
     result.context("saving price history")
 }
 
-fn write(path: &Path, dir: &Path, state: &State) -> Result<()> {
-    let mut file = NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(file.as_file_mut(), state)?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    Ok(())
+fn write(path: &Path, state: &State) -> Result<()> {
+    crate::fsutil::write_atomic(path, |file| Ok(serde_json::to_writer(file, state)?))
 }
 
 #[cfg(test)]
