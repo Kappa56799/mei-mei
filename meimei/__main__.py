@@ -37,8 +37,8 @@ def main(argv=None):
     parser.add_argument(
         "--interval",
         type=_in_range(1, 1440),
-        default=15,
-        help="minutes between scans (default 15)",
+        default=5,
+        help="minutes between scans (default 5)",
     )
     parser.add_argument(
         "--pages",
