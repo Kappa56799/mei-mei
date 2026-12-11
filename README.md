@@ -36,7 +36,7 @@ cd mei-mei
 uv run --no-dev --env-file .env meimei
 ```
 
-The bot scans straight away, then every 15 minutes. The dashboard appears after the first scan.
+The bot scans straight away, then every 5 minutes. The dashboard appears after the first scan.
 
 ### Updating
 
@@ -145,7 +145,7 @@ Add these to the end of the run command, for example `uv run --no-dev --env-file
 
 | Option | Default | What it does |
 |---|---|---|
-| `--interval <minutes>` | 15 | Time between scans |
+| `--interval <minutes>` | 5 | Time between scans |
 | `--pages <number>` | 3 | Most catalog pages to read per category at each store |
 
 Scan UK always reads one page. Amazon runs fixed searches: one for the GPU and five for RAM (general, 8, 16, 32 and 64 GB).
