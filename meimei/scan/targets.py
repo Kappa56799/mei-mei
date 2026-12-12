@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from ..models import CPU_MODELS, Category, cpu_model_from_title
 from .files import config_dir, read_json
 
+_DEFAULT_CPU = {"9850X3D": 350, "9800X3D": 300}
+
 
 @dataclass
 class Thresholds:
@@ -12,11 +14,11 @@ class Thresholds:
 
     gpu_under_eur: int | None
     ram_under_eur: dict[int, int]
-    cpu_under_eur: dict[str, int] = field(default_factory=lambda: {"9850X3D": 350, "9800X3D": 300})
+    cpu_under_eur: dict[str, int] = field(default_factory=lambda: dict(_DEFAULT_CPU))
 
     @classmethod
     def default(cls):
-        return cls(850, {16: 150, 32: 300, 64: 600}, {"9850X3D": 350, "9800X3D": 300})
+        return cls(850, {16: 150, 32: 300, 64: 600})
 
     @classmethod
     def from_json(cls, data):

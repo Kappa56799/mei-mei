@@ -46,13 +46,7 @@ class Retailer(Enum):
 
     @property
     def is_amazon(self):
-        return self in (
-            Retailer.AMAZON_IE,
-            Retailer.AMAZON_DE,
-            Retailer.AMAZON_ES,
-            Retailer.AMAZON_FR,
-            Retailer.AMAZON_UK,
-        )
+        return self.key.startswith("Amazon")
 
     @property
     def currency(self):
@@ -97,6 +91,10 @@ class Category(IntEnum):
         return bool(_DDR5.search(title) or _DDR5.search(description)) and not (
             is_laptop_ram(title) or is_laptop_ram(description)
         )
+
+    def cpu_model(self, title):
+        """The Ryzen model of a CPU listing, or None for other categories."""
+        return cpu_model_from_title(title) if self is Category.CPU else None
 
     def ram_capacity(self, title, specs=""):
         """Total size of a RAM kit in GB, or None if it's unclear."""

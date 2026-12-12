@@ -20,62 +20,63 @@ class Catalog:
     warning: str | None = None
 
 
+# Catalog paths per store, for RAM, GPU and CPU. {more} is where later pages are
+# asked for, using the store's entry in _LATER_PAGES, and {page} is the page number.
+_CATALOGS = {
+    Retailer.PARADIGIT: (
+        "/components/ram/page/{page}",
+        "/components/graphics-cards/page/{page}",
+        "/components/processors/page/{page}",
+    ),
+    Retailer.MEMORYC: (
+        "/computer-memory/ddr5/c-251{more}?fc=IE",
+        "/computer-components/gpu-graphics-cards/c-158{more}?fc=IE",
+        "/computer-components/processors/desktop-processors/c-163/amd/b-289{more}?fc=IE",
+    ),
+    Retailer.CASEKING: (
+        "/en/pc-components/memory/ddr5?page={page}",
+        "/en/pc-components/graphics-cards/amd/rx-9000/radeon-rx-9070-xt?page={page}",
+        "/en/pc-components?q=ryzen+7+x3d&page={page}",
+    ),
+    Retailer.ELARA: (
+        "/computer-parts/memory-and-ram/desktop-ram/ddr5{more}",
+        "/computer-parts/graphics-and-media-cards/graphics-cards/f/amd-radeon-rx-9070-xt{more}",
+        "/computer-parts/cpu-and-processors/processors/f/ryzen-7{more}",
+    ),
+    Retailer.OVERCLOCKERS: (
+        "/pc-components/ram-computer-memory/ddr5-ram{more}",
+        "/pc-components/graphics-cards/amd-graphics-cards/amd-radeon-rx-9070-xt-graphics-cards{more}",
+        "/pc-components/processors{more}",
+    ),
+    Retailer.SCAN: (
+        "/shop/computer-hardware/memory-ram/ddr5-single-dual-channel-ram-memory-kits",
+        "/shop/computer-hardware/gpu-amd-gaming/amd-radeon-rx-9070-xt-graphics-cards",
+        "/shop/computer-hardware/cpu-amd-desktop/all",
+    ),
+}
+_LATER_PAGES = {
+    Retailer.MEMORYC: "/p-{page}",
+    Retailer.ELARA: "?page={page}",
+    Retailer.OVERCLOCKERS: "?page={page}",
+}
+
+
+def _amazon_query(category, page):
+    if category is Category.CPU:
+        return f"Ryzen+7+{CPU_MODELS[page - 1]}"
+    if category is Category.GPU:
+        return "Radeon+RX+9070+XT"
+    # RAM page 1 is the general search, followed by one search per capacity.
+    return "DDR5+RAM" if page == 1 else f"{RAM_CAPACITIES[page - 2]}GB+DDR5+RAM"
+
+
 def page_url(retailer: Retailer, category: Category, page):
-    ram = category is Category.RAM
     if retailer is Retailer.CEX_IE:
         return cex.SEARCH_URL
-    if retailer is Retailer.PARADIGIT:
-        kind = "ram" if ram else "graphics-cards" if category is Category.GPU else "processors"
-        path = f"/components/{kind}/page/{page}"
-    elif retailer is Retailer.MEMORYC:
-        if ram:
-            path = "/computer-memory/ddr5/c-251"
-        elif category is Category.GPU:
-            path = "/computer-components/gpu-graphics-cards/c-158"
-        else:
-            path = "/computer-components/processors/desktop-processors/c-163/amd/b-289"
-        path += ("" if page == 1 else f"/p-{page}") + "?fc=IE"
-    elif retailer is Retailer.CASEKING:
-        if category is Category.CPU:
-            path = f"/en/pc-components?q=ryzen+7+x3d&page={page}"
-        else:
-            kind = "memory/ddr5" if ram else "graphics-cards/amd/rx-9000/radeon-rx-9070-xt"
-            path = f"/en/pc-components/{kind}?page={page}"
-    elif retailer is Retailer.ELARA:
-        if ram:
-            path = "/computer-parts/memory-and-ram/desktop-ram/ddr5"
-        elif category is Category.CPU:
-            path = "/computer-parts/cpu-and-processors/processors/f/ryzen-7"
-        else:
-            path = "/computer-parts/graphics-and-media-cards/graphics-cards/f/amd-radeon-rx-9070-xt"
-        path += "" if page == 1 else f"?page={page}"
-    elif retailer is Retailer.OVERCLOCKERS:
-        if ram:
-            path = "/pc-components/ram-computer-memory/ddr5-ram"
-        elif category is Category.CPU:
-            path = "/pc-components/processors"
-        else:
-            path = "/pc-components/graphics-cards/amd-graphics-cards/amd-radeon-rx-9070-xt-graphics-cards"
-        path += "" if page == 1 else f"?page={page}"
-    elif retailer is Retailer.SCAN:
-        if ram:
-            path = "/shop/computer-hardware/memory-ram/ddr5-single-dual-channel-ram-memory-kits"
-        elif category is Category.CPU:
-            path = "/shop/computer-hardware/cpu-amd-desktop/all"
-        else:
-            path = "/shop/computer-hardware/gpu-amd-gaming/amd-radeon-rx-9070-xt-graphics-cards"
-    else:
-        if category is Category.CPU:
-            query = f"Ryzen+7+{CPU_MODELS[page - 1]}"
-        # RAM page 1 is the general search, followed by one search per capacity.
-        elif not ram:
-            query = "Radeon+RX+9070+XT"
-        elif page == 1:
-            query = "DDR5+RAM"
-        else:
-            query = f"{RAM_CAPACITIES[page - 2]}GB+DDR5+RAM"
-        path = f"/s?k={query}&i=computers"
-    return retailer.base + path
+    if retailer.is_amazon:
+        return f"{retailer.base}/s?k={_amazon_query(category, page)}&i=computers"
+    more = "" if page == 1 else _LATER_PAGES.get(retailer, "").format(page=page)
+    return retailer.base + _CATALOGS[retailer][category].format(page=page, more=more)
 
 
 def download(retailer, category, page):

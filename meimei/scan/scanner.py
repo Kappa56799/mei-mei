@@ -129,11 +129,13 @@ def check(pages, poster):
             log(f"Could not save Discord scan summary: {error}")
         if not catalogs:
             raise RuntimeError("none of the stores could be refreshed")
-        for category, retailer, catalog in catalogs:
-            try:
-                state.update(price_path, category, retailer, catalog.offers, not catalog.warning)
-            except (OSError, ValueError) as error:
-                log(f"Could not save {retailer.label} {category.label} prices: {error}")
+        try:
+            state.update(
+                price_path,
+                [(c, r, catalog.offers, not catalog.warning) for c, r, catalog in catalogs],
+            )
+        except (OSError, ValueError) as error:
+            log(f"Could not save prices: {error}")
         for message_id in fakes.pending_before(blocked_path, scan_started_at):
             try:
                 poster.delete_message(message_id)

@@ -2,7 +2,7 @@
 
 import re
 
-from ..models import Category, Offer, Retailer, cpu_model_from_title
+from ..models import Category, Offer, Retailer
 from .text import plain_text, stock_status
 
 _HEADING = re.compile(r"(?:<a\b[^>]*>\s*)?<h3\b[^>]*>(?P<title>.*?)</h3\s*>", re.I | re.S)
@@ -49,7 +49,7 @@ def parse_page(html, category: Category):
                     stock=stock_status(specs.lower()),
                     retailer=Retailer.PARADIGIT,
                     ram_gb=category.ram_capacity(title, specs),
-                    cpu_model=cpu_model_from_title(title) if category is Category.CPU else None,
+                    cpu_model=category.cpu_model(title),
                 )
             )
     if not products:

@@ -15,10 +15,6 @@ def alert_url(content):
     return None
 
 
-def set_blocked(path, url, blocked):
-    fakes.set_blocked(path, url, blocked)
-
-
 def fake_view(blocked, url):
     view = discord.ui.View(timeout=None)
     if len(url) <= 512:

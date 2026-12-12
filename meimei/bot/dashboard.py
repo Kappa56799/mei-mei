@@ -112,12 +112,18 @@ def store_section(heading, deals, watches, targets):
     return "\n".join(lines)
 
 
+_STORE_GROUPS = (("Amazon", "amazon_best"), ("Other stores", "other_best"))
+
+
+def _best(report, key, watch):
+    return next((deal for deal in report[key] if deal["watch"] == watch), None)
+
+
 def gpu_section(report):
     """The RX 9070 XT from Amazon and from other stores, side by side."""
     lines = ["### 🎮 GPU · RX 9070 XT"]
-    for label, key in (("Amazon", "amazon_best"), ("Other stores", "other_best")):
-        deal = next((deal for deal in report[key] if deal["watch"] == "RX 9070 XT"), None)
-        if deal:
+    for label, key in _STORE_GROUPS:
+        if deal := _best(report, key, "RX 9070 XT"):
             lines.append(f"**{label}**  {price_text(deal, report['targets'].get('gpu_under_eur'))}")
     if len(lines) == 1:
         lines.append("Nothing in stock found.")
@@ -131,14 +137,13 @@ def cpu_section(report):
     for model, target in targets.items():
         watch = f"Ryzen 7 {model}"
         line = f"**{watch}**"
-        found = False
-        for label, key in (("Amazon", "amazon_best"), ("Other stores", "other_best")):
-            deal = next((item for item in report[key] if item["watch"] == watch), None)
-            if deal:
-                line += f"  ·  {label} {price_text(deal, target)}"
-                found = True
-        if found:
-            lines.append(line)
+        prices = [
+            f"{label} {price_text(deal, target)}"
+            for label, key in _STORE_GROUPS
+            if (deal := _best(report, key, watch))
+        ]
+        if prices:
+            lines.append("  ·  ".join([line, *prices]))
     if len(lines) == 1:
         lines.append("Nothing in stock found.")
     return "\n".join(lines)
