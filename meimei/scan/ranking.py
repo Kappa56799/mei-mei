@@ -2,7 +2,14 @@
 
 from dataclasses import dataclass
 
-from ..models import RAM_CAPACITIES, Availability, Category, RamTier
+from ..models import (
+    CPU_MODELS,
+    RAM_CAPACITIES,
+    Availability,
+    Category,
+    RamTier,
+    cpu_model_from_title,
+)
 
 
 @dataclass(frozen=True)
@@ -40,11 +47,14 @@ def under(observation, target):
 
 # A watch is (kit size, tier) for RAM, or GPU_WATCH.
 GPU_WATCH = (0, 0)
+CPU_WATCH_PREFIX = -1
 
 
 def watch_label(watch):
     if watch == GPU_WATCH:
         return Category.GPU.label
+    if isinstance(watch[1], str):
+        return f"Ryzen 7 {watch[1]}"
     size, tier = watch
     return f"{size} GB DDR5 · {tier.label}"
 
@@ -87,10 +97,17 @@ class BestListings:
             set(RAM_CAPACITIES)
             | {size for size, target in thresholds.ram_under_eur.items() if target > 0}
         )
+        self.cpu_models = [
+            model for model in CPU_MODELS if thresholds.cpu_under_eur.get(model, 0) > 0
+        ]
         self.blocked = set(blocked)  # URLs of listings marked as fake in Discord
 
     def watch_labels(self):
-        watches = [GPU_WATCH] + [(size, tier) for size in self.ram_sizes for tier in RamTier]
+        watches = (
+            [GPU_WATCH]
+            + [(CPU_WATCH_PREFIX, model) for model in self.cpu_models]
+            + [(size, tier) for size in self.ram_sizes for tier in RamTier]
+        )
         return [watch_label(watch) for watch in watches]
 
     def watch(self, category, offer):
@@ -99,6 +116,11 @@ class BestListings:
             return None
         if category is Category.GPU:
             return GPU_WATCH
+        if category is Category.CPU:
+            model = offer.cpu_model or cpu_model_from_title(offer.title)
+            if model not in self.cpu_models:
+                return None
+            return (CPU_WATCH_PREFIX, model)
         tier = RamTier.from_title(offer.title)
         if offer.ram_gb not in self.ram_sizes or tier is None:
             return None

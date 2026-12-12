@@ -56,7 +56,9 @@ class DashboardTests(unittest.TestCase):
     def test_status_lists_every_target(self):
         _, targets = dashboard.scan_status(REPORT)
         self.assertEqual(
-            targets, "RX 9070 XT under €850, 16 GB DDR5 under €150, 32 GB DDR5 under €300"
+            targets,
+            "RX 9070 XT under €850, Ryzen 7 9850X3D under €350, "
+            "Ryzen 7 9800X3D under €300, 16 GB DDR5 under €150, 32 GB DDR5 under €300",
         )
 
     def test_deals_reply_lists_gpu_deals(self):

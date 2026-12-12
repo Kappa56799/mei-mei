@@ -7,7 +7,7 @@ import urllib.request
 from dataclasses import dataclass
 from http.client import HTTPException
 
-from ..models import RAM_CAPACITIES, Category, Offer, Retailer
+from ..models import CPU_MODELS, RAM_CAPACITIES, Category, Offer, Retailer
 from . import amazon, cex, paradigit, retailers
 
 USER_AGENT = "ram-gpu-watch/0.1"
@@ -25,40 +25,50 @@ def page_url(retailer: Retailer, category: Category, page):
     if retailer is Retailer.CEX_IE:
         return cex.SEARCH_URL
     if retailer is Retailer.PARADIGIT:
-        path = f"/components/{'ram' if ram else 'graphics-cards'}/page/{page}"
+        kind = "ram" if ram else "graphics-cards" if category is Category.GPU else "processors"
+        path = f"/components/{kind}/page/{page}"
     elif retailer is Retailer.MEMORYC:
-        path = (
-            "/computer-memory/ddr5/c-251"
-            if ram
-            else "/computer-components/gpu-graphics-cards/c-158"
-        )
+        if ram:
+            path = "/computer-memory/ddr5/c-251"
+        elif category is Category.GPU:
+            path = "/computer-components/gpu-graphics-cards/c-158"
+        else:
+            path = "/computer-components/processors/desktop-processors/c-163/amd/b-289"
         path += ("" if page == 1 else f"/p-{page}") + "?fc=IE"
     elif retailer is Retailer.CASEKING:
-        kind = "memory/ddr5" if ram else "graphics-cards/amd/rx-9000/radeon-rx-9070-xt"
-        path = f"/en/pc-components/{kind}?page={page}"
+        if category is Category.CPU:
+            path = f"/en/pc-components?q=ryzen+7+x3d&page={page}"
+        else:
+            kind = "memory/ddr5" if ram else "graphics-cards/amd/rx-9000/radeon-rx-9070-xt"
+            path = f"/en/pc-components/{kind}?page={page}"
     elif retailer is Retailer.ELARA:
-        path = (
-            "/computer-parts/memory-and-ram/desktop-ram/ddr5"
-            if ram
-            else "/computer-parts/graphics-and-media-cards/graphics-cards/f/amd-radeon-rx-9070-xt"
-        )
+        if ram:
+            path = "/computer-parts/memory-and-ram/desktop-ram/ddr5"
+        elif category is Category.CPU:
+            path = "/computer-parts/cpu-and-processors/processors/f/ryzen-7"
+        else:
+            path = "/computer-parts/graphics-and-media-cards/graphics-cards/f/amd-radeon-rx-9070-xt"
         path += "" if page == 1 else f"?page={page}"
     elif retailer is Retailer.OVERCLOCKERS:
-        path = (
-            "/pc-components/ram-computer-memory/ddr5-ram"
-            if ram
-            else "/pc-components/graphics-cards/amd-graphics-cards/amd-radeon-rx-9070-xt-graphics-cards"
-        )
+        if ram:
+            path = "/pc-components/ram-computer-memory/ddr5-ram"
+        elif category is Category.CPU:
+            path = "/pc-components/processors"
+        else:
+            path = "/pc-components/graphics-cards/amd-graphics-cards/amd-radeon-rx-9070-xt-graphics-cards"
         path += "" if page == 1 else f"?page={page}"
     elif retailer is Retailer.SCAN:
-        path = (
-            "/shop/computer-hardware/memory-ram/ddr5-single-dual-channel-ram-memory-kits"
-            if ram
-            else "/shop/computer-hardware/gpu-amd-gaming/amd-radeon-rx-9070-xt-graphics-cards"
-        )
+        if ram:
+            path = "/shop/computer-hardware/memory-ram/ddr5-single-dual-channel-ram-memory-kits"
+        elif category is Category.CPU:
+            path = "/shop/computer-hardware/cpu-amd-desktop/all"
+        else:
+            path = "/shop/computer-hardware/gpu-amd-gaming/amd-radeon-rx-9070-xt-graphics-cards"
     else:
+        if category is Category.CPU:
+            query = f"Ryzen+7+{CPU_MODELS[page - 1]}"
         # RAM page 1 is the general search, followed by one search per capacity.
-        if not ram:
+        elif not ram:
             query = "Radeon+RX+9070+XT"
         elif page == 1:
             query = "DDR5+RAM"
@@ -99,7 +109,9 @@ def parse(body, retailer, category, page):
 
 def page_count(retailer, category, pages):
     if retailer.is_amazon:
-        return 1 + len(RAM_CAPACITIES) if category is Category.RAM else 1
+        if category is Category.RAM:
+            return 1 + len(RAM_CAPACITIES)
+        return len(CPU_MODELS) if category is Category.CPU else 1
     return 1 if retailer is Retailer.SCAN else pages
 
 

@@ -11,6 +11,11 @@ def scan_status(report):
     if targets.get("gpu_under_eur"):
         limits.append(f"RX 9070 XT under €{targets['gpu_under_eur']}")
     limits.extend(
+        f"Ryzen 7 {model} under €{target}"
+        for model, target in targets.get("cpu_under_eur", {}).items()
+        if target
+    )
+    limits.extend(
         f"{gb} GB DDR5 under €{target}"
         for gb, target in sorted(targets["ram_under_eur"].items(), key=lambda entry: int(entry[0]))
         if target
@@ -119,6 +124,26 @@ def gpu_section(report):
     return "\n".join(lines)
 
 
+def cpu_section(report):
+    """The two Ryzen 7 X3D targets from Amazon and other stores."""
+    lines = ["### 🧠 CPU"]
+    targets = report["targets"].get("cpu_under_eur", {})
+    for model, target in targets.items():
+        watch = f"Ryzen 7 {model}"
+        line = f"**{watch}**"
+        found = False
+        for label, key in (("Amazon", "amazon_best"), ("Other stores", "other_best")):
+            deal = next((item for item in report[key] if item["watch"] == watch), None)
+            if deal:
+                line += f"  ·  {label} {price_text(deal, target)}"
+                found = True
+        if found:
+            lines.append(line)
+    if len(lines) == 1:
+        lines.append("Nothing in stock found.")
+    return "\n".join(lines)
+
+
 def dashboard_embed(report):
     embed = discord.Embed(title="Price Dashboard", color=0x16877A)
     if report is None:
@@ -133,6 +158,7 @@ def dashboard_embed(report):
         store_section("📦 Amazon", report["amazon_best"], watches, report["targets"]),
         store_section("🏬 Other stores", report["other_best"], watches, report["targets"]),
         gpu_section(report),
+        cpu_section(report),
     ]
     notes = [f"Updated <t:{report['checked_at']}:R>"]
     if report["failed"] or report["partial"]:

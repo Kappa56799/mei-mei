@@ -32,7 +32,7 @@ def credentials():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        prog="meimei", description="Post Irish DDR5 and RX 9070 XT price alerts to Discord"
+        prog="meimei", description="Post Irish PC part price alerts to Discord"
     )
     parser.add_argument(
         "--interval",

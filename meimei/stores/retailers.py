@@ -2,7 +2,7 @@
 
 import re
 
-from ..models import Availability, Category, Offer, Retailer, is_laptop_ram
+from ..models import Availability, Category, Offer, Retailer, cpu_model_from_title, is_laptop_ram
 from .text import money_parts, plain_text, stock_status
 
 _ANCHOR = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a\s*>""", re.I | re.S)
@@ -127,6 +127,7 @@ def parse_page(html, retailer: Retailer, category: Category):
                 retailer=retailer,
                 shipping=shipping,
                 ram_gb=category.ram_capacity(title, specs),
+                cpu_model=cpu_model_from_title(title) if category is Category.CPU else None,
             )
         )
     if not recognised:

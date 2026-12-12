@@ -4,7 +4,7 @@ import json
 import math
 import re
 
-from ..models import Availability, Category, Offer, Retailer
+from ..models import Availability, Category, Offer, Retailer, cpu_model_from_title
 
 SEARCH_URL = "https://search.webuy.io/1/indexes/*/queries"
 _DESKTOP_DDR5_ID = 1086
@@ -15,6 +15,8 @@ _PRODUCT_ID = re.compile(r"[A-Za-z0-9_-]+")
 def search_body(category: Category, page):
     if category is Category.RAM:
         index, query = "prod_cex_ie_price_asc", f"query=&filters=categoryId%3D{_DESKTOP_DDR5_ID}"
+    elif category is Category.CPU:
+        index, query = "prod_cex_ie", "query=x3d"
     else:
         index, query = "prod_cex_ie", "query=9070xt"
     params = f"{query}&hitsPerPage=50&page={page - 1}"
@@ -40,6 +42,8 @@ def _offer(hit, category):
         if not desktop and category_name.lower() != _DESKTOP_DDR5_NAME.lower():
             return None
         specs = _DESKTOP_DDR5_NAME
+    elif category is Category.CPU:
+        specs = category_name
     else:
         if "graphics card" not in category_name.lower().replace("-", " "):
             return None
@@ -68,4 +72,5 @@ def _offer(hit, category):
         retailer=Retailer.CEX_IE,
         shipping=495 if price < 10_000 else 0,
         ram_gb=category.ram_capacity(title),
+        cpu_model=cpu_model_from_title(title) if category is Category.CPU else None,
     )

@@ -5,7 +5,15 @@ from dataclasses import dataclass
 from enum import Enum, IntEnum
 
 RAM_CAPACITIES = (8, 16, 32, 64)
+CPU_MODELS = ("9850X3D", "9800X3D")
 PARADIGIT_DELIVERY = 995
+_CPU_MODEL = re.compile(r"\b(?:ryzen[\s™®]*7[\s™®]*)?(9850|9800)\s*x3d\b", re.I)
+_CPU_BUNDLE = re.compile(r"\b(?:bundle|motherboard|desktop pc|gaming pc|prebuilt)\b", re.I)
+
+
+def cpu_model_from_title(title):
+    match = _CPU_MODEL.search(title)
+    return f"{match[1].upper()}X3D" if match else None
 
 
 class Retailer(Enum):
@@ -16,6 +24,8 @@ class Retailer(Enum):
     CASEKING = "Caseking", "Caseking", "https://www.caseking.de"
     AMAZON_IE = "AmazonIe", "Amazon IE", "https://www.amazon.ie"
     AMAZON_DE = "AmazonDe", "Amazon DE", "https://www.amazon.de"
+    AMAZON_ES = "AmazonEs", "Amazon ES", "https://www.amazon.es"
+    AMAZON_FR = "AmazonFr", "Amazon FR", "https://www.amazon.fr"
     AMAZON_UK = "AmazonUk", "Amazon UK", "https://www.amazon.co.uk"
     ELARA = "Elara", "Elara", "https://www.elara.ie"
     OVERCLOCKERS = "Overclockers", "Overclockers", "https://www.overclockers.co.uk"
@@ -36,7 +46,13 @@ class Retailer(Enum):
 
     @property
     def is_amazon(self):
-        return self in (Retailer.AMAZON_IE, Retailer.AMAZON_DE, Retailer.AMAZON_UK)
+        return self in (
+            Retailer.AMAZON_IE,
+            Retailer.AMAZON_DE,
+            Retailer.AMAZON_ES,
+            Retailer.AMAZON_FR,
+            Retailer.AMAZON_UK,
+        )
 
     @property
     def currency(self):
@@ -63,14 +79,21 @@ class Category(IntEnum):
 
     RAM = 0
     GPU = 1
+    CPU = 2
 
     @property
     def label(self):
-        return "DDR5 RAM" if self is Category.RAM else "RX 9070 XT"
+        return {
+            Category.RAM: "DDR5 RAM",
+            Category.GPU: "RX 9070 XT",
+            Category.CPU: "CPU",
+        }[self]
 
     def matches(self, title, description=""):
         if self is Category.GPU:
             return bool(_GPU.search(title))
+        if self is Category.CPU:
+            return cpu_model_from_title(title) is not None and not _CPU_BUNDLE.search(title)
         return bool(_DDR5.search(title) or _DDR5.search(description)) and not (
             is_laptop_ram(title) or is_laptop_ram(description)
         )
@@ -144,6 +167,7 @@ class Offer:
     retailer: Retailer = Retailer.PARADIGIT
     shipping: int | None = None
     ram_gb: int | None = None
+    cpu_model: str | None = None
 
     @property
     def availability(self):
@@ -191,6 +215,8 @@ class Offer:
         }
         if self.ram_gb is not None:
             data["ram_gb"] = self.ram_gb
+        if self.cpu_model is not None:
+            data["cpu_model"] = self.cpu_model
         return data
 
     @classmethod
@@ -204,4 +230,5 @@ class Offer:
             retailer=Retailer.from_key(data.get("retailer", "Paradigit")),
             shipping=data.get("shipping"),
             ram_gb=data.get("ram_gb"),
+            cpu_model=data.get("cpu_model") or cpu_model_from_title(data["title"]),
         )

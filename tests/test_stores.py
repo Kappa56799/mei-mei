@@ -51,6 +51,28 @@ class ModelTests(unittest.TestCase):
             [page_url(Retailer.AMAZON_DE, RAM, page) for page in range(1, 6)],
             [f"https://www.amazon.de/s?k={query}&i=computers" for query in queries],
         )
+        self.assertEqual(
+            [page_url(Retailer.AMAZON_IE, Category.CPU, page) for page in (1, 2)],
+            [
+                "https://www.amazon.ie/s?k=Ryzen+7+9850X3D&i=computers",
+                "https://www.amazon.ie/s?k=Ryzen+7+9800X3D&i=computers",
+            ],
+        )
+
+    def test_cpu_uses_each_existing_store_catalog(self):
+        expected = {
+            Retailer.PARADIGIT: "https://www.paradigit.ie/components/processors/page/2",
+            Retailer.MEMORYC: (
+                "https://www.memoryc.ie/computer-components/processors/desktop-processors/"
+                "c-163/amd/b-289/p-2?fc=IE"
+            ),
+            Retailer.CASEKING: "https://www.caseking.de/en/pc-components?q=ryzen+7+x3d&page=2",
+            Retailer.ELARA: "https://www.elara.ie/computer-parts/cpu-and-processors/processors/f/ryzen-7?page=2",
+            Retailer.OVERCLOCKERS: "https://www.overclockers.co.uk/pc-components/processors?page=2",
+            Retailer.SCAN: "https://www.scan.co.uk/shop/computer-hardware/cpu-amd-desktop/all",
+        }
+        for retailer, url in expected.items():
+            self.assertEqual(page_url(retailer, Category.CPU, 2), url)
 
     def test_exchange_rate_converts_in_the_correct_direction_and_rounds(self):
         xml = (
@@ -98,6 +120,8 @@ class AmazonTests(unittest.TestCase):
         for shop, price, old_price in [
             (Retailer.AMAZON_IE, "€1,079.99", "€1,200.99"),
             (Retailer.AMAZON_DE, "1.079,99 €", "1.200,99 €"),
+            (Retailer.AMAZON_ES, "1.079,99 €", "1.200,99 €"),
+            (Retailer.AMAZON_FR, "1 079,99 €", "1 200,99 €"),
             (Retailer.AMAZON_UK, "£1,079.99", "£1,200.99"),
         ]:
             html = f"""
@@ -134,6 +158,8 @@ class AmazonTests(unittest.TestCase):
             (Retailer.AMAZON_IE, "Currently unavailable."),
             (Retailer.AMAZON_UK, "Temporarily out of stock."),
             (Retailer.AMAZON_DE, "Derzeit nicht auf Lager."),
+            (Retailer.AMAZON_ES, "No disponible por el momento."),
+            (Retailer.AMAZON_FR, "Actuellement indisponible."),
         ]:
             html = f"""
                 <div data-asin="B0DSWJL78F" data-component-type="s-search-result">
@@ -145,6 +171,22 @@ class AmazonTests(unittest.TestCase):
             (offer,) = amazon.parse_page(html, shop, GPU)
             self.assertEqual(offer.stock, Availability.UNAVAILABLE)
             self.assertIsNone(offer.price)
+
+    def test_cpu_listings_match_only_the_two_target_models(self):
+        for retailer, price in [
+            (Retailer.AMAZON_ES, "349,99 €"),
+            (Retailer.AMAZON_FR, "299,99 €"),
+        ]:
+            title = "AMD Ryzen™ 7 9850X3D Desktop Processor"
+            html = f"""<div data-asin="B0DSWJL78F" data-component-type="s-search-result">
+                <h2>{title}</h2><span class="a-price"><span class="a-offscreen">{price}</span></span>
+            </div>"""
+            (listing,) = amazon.parse_page(html, retailer, Category.CPU)
+            self.assertEqual(listing.cpu_model, "9850X3D")
+            self.assertEqual(listing.price, 34999 if retailer is Retailer.AMAZON_ES else 29999)
+        self.assertTrue(Category.CPU.matches("AMD Ryzen 7 9800X3D"))
+        self.assertFalse(Category.CPU.matches("AMD Ryzen 7 7800X3D"))
+        self.assertFalse(Category.CPU.matches("Ryzen 7 9800X3D motherboard bundle"))
 
 
 class RetailerTests(unittest.TestCase):
@@ -236,6 +278,10 @@ class RetailerTests(unittest.TestCase):
         self.assertEqual(offer.price, 99900)
         self.assertIsNone(offer.delivered)
         self.assertEqual(offer.stock, Availability.UNAVAILABLE)
+        in_stock = retailers.parse_page(
+            html.replace("Out of Stock", "Auf Lager"), Retailer.CASEKING, GPU
+        )[0]
+        self.assertEqual(in_stock.stock, Availability.IN_STOCK)
 
 
 def cex_body(hits, page=0, pages=1):
