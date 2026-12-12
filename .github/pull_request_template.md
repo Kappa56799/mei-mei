@@ -27,6 +27,8 @@
 
 ## Testing
 
+<!-- Run `uv run ruff format .` and `uv run ruff check --fix .` before you push. Nothing fixes formatting for you, and the checks below fail if it's wrong. -->
+
 - [ ] `uv run ruff format --check .`
 - [ ] `uv run ruff check .`
 - [ ] `uv run python -m unittest discover -s tests`
