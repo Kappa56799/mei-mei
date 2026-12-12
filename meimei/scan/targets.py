@@ -12,9 +12,7 @@ class Thresholds:
 
     gpu_under_eur: int | None
     ram_under_eur: dict[int, int]
-    cpu_under_eur: dict[str, int] = field(
-        default_factory=lambda: {"9850X3D": 350, "9800X3D": 300}
-    )
+    cpu_under_eur: dict[str, int] = field(default_factory=lambda: {"9850X3D": 350, "9800X3D": 300})
 
     @classmethod
     def default(cls):

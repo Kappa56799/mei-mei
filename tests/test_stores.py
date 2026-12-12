@@ -67,10 +67,7 @@ class ModelTests(unittest.TestCase):
                 "c-163/amd/b-289/p-2?fc=IE"
             ),
             Retailer.CASEKING: "https://www.caseking.de/en/pc-components?q=ryzen+7+x3d&page=2",
-            Retailer.ELARA: (
-                "https://www.elara.ie/computer-parts/cpu-and-processors/processors/"
-                "f/ryzen-7?page=2"
-            ),
+            Retailer.ELARA: "https://www.elara.ie/computer-parts/cpu-and-processors/processors/f/ryzen-7?page=2",
             Retailer.OVERCLOCKERS: "https://www.overclockers.co.uk/pc-components/processors?page=2",
             Retailer.SCAN: "https://www.scan.co.uk/shop/computer-hardware/cpu-amd-desktop/all",
         }
