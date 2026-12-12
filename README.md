@@ -190,3 +190,5 @@ uv run python -m unittest discover -s tests
 ```
 
 Run the first two before you push, because nothing formats the code for you. GitHub Actions then runs the checks on every pull request. It fails any pull request that adds or changes a `.env` file, and warns when `.gitignore` changes. None of the checks need a bot token or contact live stores.
+
+Two things run on their own. Dependabot opens a weekly pull request for library and action updates. A **Store check** job runs every Monday and fails if a store's page can no longer be read, which usually means the store changed its layout. You can run it yourself with `uv run python scripts/check_stores.py`, and from the repo's **Actions** tab.
