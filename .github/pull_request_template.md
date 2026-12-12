@@ -27,10 +27,10 @@
 
 ## Testing
 
-<!-- Run `uv run ruff format .` and `uv run ruff check --fix .` before you push. Nothing fixes formatting for you, and the checks below fail if it's wrong. -->
+Nothing formats your code for you, so run these before you push:
 
-- [ ] `uv run ruff format --check .`
-- [ ] `uv run ruff check .`
+- [ ] `uv run ruff format .`
+- [ ] `uv run ruff check --fix .`
 - [ ] `uv run python -m unittest discover -s tests`
 - [ ] Parser changes: checked against a real page from a normal network, not only a fixture
 
