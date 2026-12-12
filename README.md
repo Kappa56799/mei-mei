@@ -185,8 +185,8 @@ Price history, alert history and hidden listings are kept in `~/.local/state/ram
 
 ```sh
 uv run ruff format .
-uv run ruff check .
+uv run ruff check --fix .
 uv run python -m unittest discover -s tests
 ```
 
-GitHub Actions runs these checks on every pull request. It also formats the code and applies safe lint fixes, committing them to the PR branch, so pull before pushing more work. It fails any pull request that adds or changes a `.env` file, and warns when `.gitignore` changes. None of the checks need a bot token or contact live stores.
+Run the first two before you push, because nothing formats the code for you. GitHub Actions then runs the checks on every pull request. It fails any pull request that adds or changes a `.env` file, and warns when `.gitignore` changes. None of the checks need a bot token or contact live stores.
