@@ -1,3 +1,5 @@
 /.env
 /.venv/
 __pycache__/
+# The Pi's auto-update script, kept outside the repo.
+/update.sh

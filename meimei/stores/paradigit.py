@@ -3,7 +3,7 @@
 import re
 
 from ..models import Category, Offer, Retailer
-from .text import plain_text, stock_status
+from .text import NoListings, plain_text, stock_status
 
 _HEADING = re.compile(r"(?:<a\b[^>]*>\s*)?<h3\b[^>]*>(?P<title>.*?)</h3\s*>", re.I | re.S)
 _PRODUCT = re.compile(
@@ -53,7 +53,7 @@ def parse_page(html, category: Category):
                 )
             )
     if not products:
-        raise ValueError("no product listings found in the store response")
+        raise NoListings("no product listings found in the store response")
     if not prices:
         raise ValueError("no VAT-inclusive prices found in the store response")
     return offers

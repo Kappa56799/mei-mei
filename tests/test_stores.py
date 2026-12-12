@@ -2,9 +2,10 @@
 
 import json
 import unittest
+from unittest.mock import patch
 
 from meimei.models import Availability, Category, RamTier, Retailer
-from meimei.stores import amazon, cex, fx, paradigit, retailers
+from meimei.stores import amazon, cex, fetch, fx, paradigit, retailers
 from meimei.stores.fetch import page_url
 
 RAM, GPU = Category.RAM, Category.GPU
@@ -358,3 +359,25 @@ class CexTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FetchTests(unittest.TestCase):
+    def fetch(self, *pages):
+        bodies = iter(pages)
+        with patch.object(fetch, "download", lambda *args: next(bodies)):
+            return fetch.fetch(Retailer.CASEKING, Category.GPU, 3)
+
+    def page(self, product):
+        return (
+            f'<a href="/en/graphics-cards/{product}.html">Radeon RX 9070 XT 16GB card</a>'
+            "<span>649,00 € incl. VAT</span>"
+        )
+
+    def test_an_empty_later_page_ends_the_catalog_without_a_warning(self):
+        catalog = self.fetch(self.page("GCAA-001"), "<html>nothing here</html>")
+        self.assertEqual([offer.id for offer in catalog.offers], ["GCAA-001"])
+        self.assertIsNone(catalog.warning)
+
+    def test_an_empty_first_page_still_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "catalog page 1"):
+            self.fetch("<html>nothing here</html>")
