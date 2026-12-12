@@ -4,6 +4,11 @@ import re
 
 from ..models import Availability
 
+
+class NoListings(ValueError):
+    """A store page with no products on it."""
+
+
 _TAGS = re.compile(
     r"<!--.*?-->|<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>|<[^>]+>", re.I | re.S
 )

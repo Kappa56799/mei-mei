@@ -3,7 +3,7 @@
 import re
 
 from ..models import Availability, Category, Offer, Retailer, is_laptop_ram
-from .text import money_parts, plain_text, stock_status
+from .text import NoListings, money_parts, plain_text, stock_status
 
 _ANCHOR = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a\s*>""", re.I | re.S)
 # For each store: how its product paths look (group 1 is the product ID) and how prices look.
@@ -133,5 +133,5 @@ def parse_page(html, retailer: Retailer, category: Category):
     if not recognised:
         if retailer is Retailer.ELARA and _ELARA_EMPTY.search(plain_text(html)):
             return offers
-        raise ValueError("no product listings found in the store response")
+        raise NoListings("no product listings found in the store response")
     return offers

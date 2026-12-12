@@ -9,6 +9,7 @@ from http.client import HTTPException
 
 from ..models import CPU_MODELS, RAM_CAPACITIES, Category, Offer, Retailer
 from . import amazon, cex, paradigit, retailers
+from .text import NoListings
 
 USER_AGENT = "ram-gpu-watch/0.1"
 AMAZON_SEARCH_DELAY = 2
@@ -131,6 +132,11 @@ def fetch(retailer, category, pages):
                     break
                 raise
             found, last_page = parse(body, retailer, category, page)
+        except NoListings as error:
+            # An empty page after the first means the catalog has ended.
+            if page == 1:
+                raise RuntimeError(f"catalog page 1: {error}") from error
+            break
         except (OSError, HTTPException, ValueError, EOFError) as error:
             message = f"catalog page {page}: {error}"
             if page == 1:
