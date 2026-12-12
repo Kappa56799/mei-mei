@@ -1,6 +1,6 @@
-# Mei Mei · RAM & GPU Watch
+# Mei Mei · PC Parts Watch
 
-A Discord bot that watches Irish prices for **desktop DDR5 RAM** and the **Radeon RX 9070 XT**, and tells you when something drops below your target.
+A Discord bot that watches Irish prices for **desktop DDR5 RAM**, the **Radeon RX 9070 XT** and two **Ryzen 7 X3D CPUs**, and tells you when something drops below your target.
 
 - **Price dashboard:** one message that stays up to date, with Amazon and other stores listed separately
 - **Deal alerts:** a card in your channel when a price beats your target
@@ -55,9 +55,10 @@ The bot keeps one **Price Dashboard** message in your channel and edits it after
 
 | Section | What's in it |
 |---|---|
-| 📦 Amazon | RAM from Amazon Ireland, Germany and the UK |
-| 🏬 Other stores | RAM from every other store |
+| 📦 Amazon | RAM and CPU listings from Ireland, Germany, Spain, France and the UK |
+| 🏬 Other stores | RAM and CPU listings from every other store |
 | 🎮 GPU | RX 9070 XT, Amazon next to other stores |
+| 🧠 CPU | Ryzen 7 9850X3D and 9800X3D, Amazon next to other stores |
 
 | Symbol | Meaning |
 |---|---|
@@ -106,18 +107,22 @@ An alert fires when a price is **below** the target. The defaults are:
 | 16 GB RAM | €150 |
 | 32 GB RAM | €300 |
 | 64 GB RAM | €600 |
+| Ryzen 7 9850X3D | €350 |
+| Ryzen 7 9800X3D | €300 |
 
 To change them, create `~/.config/ram-gpu-watch/alerts.json` (or under `$XDG_CONFIG_HOME` if you set it):
 
 ```json
 {
   "gpu_under_eur": 850,
-  "ram_under_eur": { "16": 150, "32": 300, "64": 600 }
+  "ram_under_eur": { "16": 150, "32": 300, "64": 600 },
+  "cpu_under_eur": { "9850X3D": 350, "9800X3D": 300 }
 }
 ```
 
 - Use whole euros. Good and Mid RAM share the target for their size.
 - Leave a RAM size out to turn off its alerts.
+- Leave a model out of `cpu_under_eur` to turn off its alerts.
 - Set `gpu_under_eur` to `null` to turn off GPU alerts.
 
 ## Stores and delivery
@@ -130,7 +135,7 @@ Where the delivery cost to Ireland is known, it's included in the price. Otherwi
 | MemoryC | Yes, as shown on the listing | [Irish catalog](https://www.memoryc.ie/computer-memory/ddr5/c-251?fc=IE) |
 | Elara | Yes, €5.95 under €250 and free over (unknown at exactly €250) | [Delivery policy](https://www.elara.ie/delivery.aspx) |
 | CeX Ireland (used) | Yes, €4.95 under €100 and free from €100 | [Delivery fees](https://ie.support.webuy.com/support/solutions/articles/80000944225-what-are-your-delivery-fees) |
-| Amazon IE, DE, UK | No | [Amazon UK import charges](https://digprjsurvey.amazon.co.uk/csad/help/node/G8VRJ7Y8Z3T5WPV3) |
+| Amazon IE, DE, ES, FR, UK | No | [Amazon UK import charges](https://digprjsurvey.amazon.co.uk/csad/help/node/G8VRJ7Y8Z3T5WPV3) |
 | Caseking | No | [Delivery costs](https://www.caseking.de/en/cp/shipping_costs/cp_000014.html) |
 | Overclockers UK | No | [Delivery to Ireland](https://help.overclockers.co.uk/hc/en-gb/articles/25405437428125-Do-you-deliver-to-Ireland) |
 | Scan UK | No | [Delivery to Europe](https://www.scan.co.uk/help/orders/delivery/delivery-europe) |
@@ -148,7 +153,7 @@ Add these to the end of the run command, for example `uv run --no-dev --env-file
 | `--interval <minutes>` | 5 | Time between scans |
 | `--pages <number>` | 3 | Most catalog pages to read per category at each store |
 
-Scan UK always reads one page. Amazon runs fixed searches: one for the GPU and five for RAM (general, 8, 16, 32 and 64 GB).
+Scan UK always reads one page. Amazon searches for the GPU, each CPU target, and five RAM queries (general, 8, 16, 32 and 64 GB).
 
 To scan once, post any alerts and exit:
 

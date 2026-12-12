@@ -2,7 +2,7 @@
 
 import re
 
-from ..models import Availability, Category, Offer, Retailer
+from ..models import Availability, Category, Offer, Retailer, cpu_model_from_title
 from .text import money_parts, plain_text
 
 _CARD = re.compile(
@@ -18,12 +18,16 @@ _PRICE_SPAN = re.compile(
 _AMOUNTS = {
     Retailer.AMAZON_IE: re.compile(r"€\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})"),
     Retailer.AMAZON_DE: re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s*€"),
+    Retailer.AMAZON_ES: re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s*€"),
+    Retailer.AMAZON_FR: re.compile(r"(\d{1,3}(?:[ .]\d{3})+|\d+),(\d{2})\s*€"),
     Retailer.AMAZON_UK: re.compile(r"£\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})"),
 }
 _UNAVAILABLE = re.compile(
     r"\b(?:out of stock|(?:currently|temporarily) (?:unavailable|not available)|sold out"
     r"|nicht auf lager|(?:derzeit|momentan|zurzeit|vorübergehend) nicht (?:verfügbar|lieferbar)"
-    r"|nicht mehr verfügbar|ausverkauft)\b",
+    r"|nicht mehr verfügbar|ausverkauft|no disponible por el momento"
+    r"|temporalmente no disponible|agotado|actuellement indisponible"
+    r"|temporairement indisponible|(?:en )?rupture de stock)\b",
     re.I,
 )
 _NOT_A_COMPONENT = re.compile(
@@ -81,6 +85,7 @@ def parse_page(html, retailer: Retailer, category: Category):
                 stock=Availability.UNAVAILABLE if unavailable else Availability.IN_STOCK,
                 retailer=retailer,
                 ram_gb=category.ram_capacity(title),
+                cpu_model=cpu_model_from_title(title) if category is Category.CPU else None,
             )
         )
     if not recognised and "s-no-results" not in html:

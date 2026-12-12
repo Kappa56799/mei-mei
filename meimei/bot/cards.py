@@ -31,7 +31,9 @@ def payload(offer, cents, delivered, target):
     price = ("≈" if offer.retailer.currency == "£" else "") + money(cents)
     basis = "delivered" if delivered else "check delivery at checkout"
     tier = RamTier.from_title(offer.title) if offer.ram_gb is not None else None
-    if tier is RamTier.GOOD:
+    if offer.cpu_model is not None:
+        name, color = f"🧠 Ryzen 7 {offer.cpu_model}", 0x8E44AD
+    elif tier is RamTier.GOOD:
         name, color = f"🟢 {offer.ram_gb} GB Good RAM", 0x2ECC71
     elif tier is RamTier.MID:
         name, color = f"🟡 {offer.ram_gb} GB Mid RAM", 0xF1C40F

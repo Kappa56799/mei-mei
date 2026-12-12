@@ -1,7 +1,7 @@
 [project]
 name = "meimei"
 version = "0.2.0"
-description = "Irish DDR5 RAM and RX 9070 XT price alerts for Discord"
+description = "Irish PC part price alerts for Discord"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["aiohttp>=3.9,<4", "discord.py>=2.6,<3"]

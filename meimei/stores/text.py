@@ -58,12 +58,15 @@ def stock_status(text):
         "sold out",
         "no longer available",
         "temporarily unavailable",
+        "nicht auf lager",
+        "nicht lieferbar",
+        "ausverkauft",
     )
     incoming = ("expected in", "expected today", "expected tomorrow", "expected on", "pre-order")
     if any(phrase in text for phrase in unavailable):
         return Availability.UNAVAILABLE
     if any(phrase in text for phrase in incoming):
         return Availability.INCOMING
-    if "expected delivery:" in text or "in stock" in text:
+    if "expected delivery:" in text or "in stock" in text or "auf lager" in text:
         return Availability.IN_STOCK
     return Availability.UNKNOWN

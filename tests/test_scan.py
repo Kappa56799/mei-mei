@@ -32,6 +32,25 @@ def offer(retailer, price, **changes):
 
 
 class AlertTests(unittest.TestCase):
+    def test_cpu_models_have_separate_euro_targets_and_watch_rows(self):
+        thresholds = Thresholds.default()
+        for model, target in (("9850X3D", 35_000), ("9800X3D", 30_000)):
+            listing = offer(
+                Retailer.AMAZON_ES,
+                target - 1,
+                title=f"AMD Ryzen 7 {model}",
+                cpu_model=model,
+            )
+            self.assertEqual(thresholds.target(Category.CPU, listing), target)
+            best = ranking.BestListings(thresholds)
+            observation = best.consider(
+                Category.CPU, listing, thresholds.target(Category.CPU, listing), None
+            )
+            self.assertEqual(observation, ranking.Priced(target - 1, True))
+            self.assertEqual(
+                best.all[(ranking.CPU_WATCH_PREFIX, model)][0]["watch"], f"Ryzen 7 {model}"
+            )
+
     def test_targets_distinguish_delivered_from_checkout_prices(self):
         limits = Thresholds.default()
         gpu = offer(Retailer.PARADIGIT, 84_005)
@@ -82,7 +101,7 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(best.amazon[(8, RamTier.GOOD)][0]["cents"], 12_000)
         self.assertEqual(
             best.watch_labels(),
-            ["RX 9070 XT"]
+            ["RX 9070 XT", "Ryzen 7 9850X3D", "Ryzen 7 9800X3D"]
             + [f"{size} GB DDR5 · {tier}" for size in (8, 16, 32, 64) for tier in ("Good", "Mid")],
         )
 
@@ -171,6 +190,7 @@ class AlertTests(unittest.TestCase):
             amazon_uk_rate_missing=False,
         )
         expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        expected["targets"]["cpu_under_eur"] = {"9850X3D": 350, "9800X3D": 300}
         expected["comparison_watches"] = best.watch_labels()
         self.assertEqual(report, expected)
 
