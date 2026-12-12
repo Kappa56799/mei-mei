@@ -190,3 +190,5 @@ uv run python -m unittest discover -s tests
 ```
 
 Run the first two before you push, because nothing formats the code for you. GitHub Actions then runs the checks on every pull request. It fails any pull request that adds or changes a `.env` file, and warns when `.gitignore` changes. None of the checks need a bot token or contact live stores.
+
+Dependabot opens a weekly pull request for library and action updates.
