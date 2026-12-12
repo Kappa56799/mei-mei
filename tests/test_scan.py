@@ -13,7 +13,7 @@ from meimei.scan.targets import Thresholds
 from meimei.stores import fx
 from meimei.stores.fetch import Catalog
 
-RAM, GPU = Category.RAM, Category.GPU
+RAM, GPU, CPU = Category.RAM, Category.GPU, Category.CPU
 RATE = fx.parse('<Cube time="2026-12-09"><Cube currency="GBP" rate="0.8"/></Cube>')
 FIXTURE = Path(__file__).parent / "fixtures" / "scan_report.json"
 
@@ -46,7 +46,7 @@ class AlertTests(unittest.TestCase):
             observation = best.consider(
                 Category.CPU, listing, thresholds.target(Category.CPU, listing), None
             )
-            self.assertEqual(observation, ranking.Priced(target - 1, True))
+            self.assertEqual(observation, ranking.Priced(target - 1, False))
             self.assertEqual(
                 best.all[(ranking.CPU_WATCH_PREFIX, model)][0]["watch"], f"Ryzen 7 {model}"
             )
@@ -295,7 +295,8 @@ class StateTests(unittest.TestCase):
         state.update(self.path, GPU, paradigit, [offer(paradigit, 80000)], True)
         state.update(self.path, RAM, amazon, [offer(amazon, 9500)], True)
         state.update(self.path, RAM, paradigit, [offer(paradigit, 12000)], True)
-        ram, gpu = state.load(self.path)
+        snapshots = state.load(self.path)
+        ram, gpu = snapshots[RAM], snapshots[GPU]
         self.assertEqual(len(ram.offers), 2)
         self.assertEqual(ram.history["1"]["low"], 10995)
         self.assertEqual(ram.history["1"]["change"], 2000)
@@ -327,15 +328,18 @@ class StateTests(unittest.TestCase):
         self.assertEqual(ram.checked[Retailer.PARADIGIT], 10)
         self.assertEqual(listing.ram_gb, 32)
 
-    def test_a_third_section_is_ignored(self):
+    def test_extra_sections_are_ignored(self):
         self.path.write_text(
             '[{"offers":[],"history":{"k":{"low":1,"last":2,"change":3}}},'
             '{"offers":[],"history":{"g":{"low":7,"last":8,"change":9}}},'
+            '{"offers":[],"history":{}},'
             '{"offers":[{"retailer":"Smyths"}],"history":{}}]'
         )
-        ram, gpu = state.load(self.path)
+        snapshots = state.load(self.path)
+        ram, gpu = snapshots[RAM], snapshots[GPU]
         self.assertEqual(ram.history["k"]["low"], 1)
         self.assertEqual(gpu.history["g"]["low"], 7)
+        self.assertEqual(snapshots[CPU].offers, [])
 
 
 if __name__ == "__main__":
