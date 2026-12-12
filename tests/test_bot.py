@@ -1,6 +1,9 @@
 """Tests for the dashboard, command replies, alert cards and the Fake button."""
 
+import contextlib
+import io
 import json
+import urllib.error
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -91,21 +94,21 @@ class FakeListingTests(unittest.TestCase):
     def test_blocking_and_undo_are_saved(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "blocked.json"
-            buttons.set_blocked(path, "https://example.com/a", True)
-            buttons.set_blocked(path, "https://example.com/b", True)
-            buttons.set_blocked(path, "https://example.com/a", False)
+            fakes.set_fake(path, "https://example.com/a", 1, True)
+            fakes.set_fake(path, "https://example.com/b", 2, True)
+            fakes.set_fake(path, "https://example.com/a", 1, False)
             blocked, pending = fakes.read(path)
             self.assertEqual(blocked, {"https://example.com/b"})
-            self.assertEqual(pending, {})
+            self.assertEqual(set(pending), {2})
 
     def test_existing_blocked_url_lists_are_migrated(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "blocked.json"
             path.write_text(json.dumps(["https://example.com/a"]))
-            buttons.set_blocked(path, "https://example.com/b", True)
+            fakes.set_fake(path, "https://example.com/b", 2, True)
             blocked, pending = fakes.read(path)
             self.assertEqual(blocked, {"https://example.com/a", "https://example.com/b"})
-            self.assertEqual(pending, {})
+            self.assertEqual(set(pending), {2})
 
 
 class ButtonTests(unittest.IsolatedAsyncioTestCase):
@@ -183,6 +186,53 @@ class AlertCardTests(unittest.TestCase):
         self.assertEqual(cards.retry_delay(b'{"retry_after":0.5}'), 0.5)
         self.assertIsNone(cards.retry_delay(b'{"retry_after":120}'))
         self.assertIsNone(cards.retry_delay(b'{"retry_after":-1}'))
+
+
+class FakeOpener:
+    """Replays HTTP statuses in order instead of calling Discord."""
+
+    def __init__(self, *statuses, retry_after=0):
+        self.statuses = list(statuses)
+        self.retry_after = retry_after
+        self.methods = []
+
+    def open(self, request, timeout):
+        self.methods.append(request.get_method())
+        status = self.statuses.pop(0)
+        if status < 300:
+            return contextlib.nullcontext(SimpleNamespace(status=status))
+        body = io.BytesIO(json.dumps({"retry_after": self.retry_after}).encode())
+        raise urllib.error.HTTPError(request.full_url, status, "", {}, body)
+
+
+class PosterTests(unittest.TestCase):
+    def poster(self, opener):
+        poster = cards.Poster("token", 1)
+        poster._opener = opener
+        return poster
+
+    def offer(self):
+        return Offer("1", "Radeon RX 9070 XT", "https://e.com", 100, Availability.IN_STOCK)
+
+    def test_alerts_retry_once_after_a_short_rate_limit(self):
+        opener = FakeOpener(429, 200)
+        self.poster(opener).notify(self.offer(), 100, False, None)
+        self.assertEqual(opener.methods, ["POST", "POST"])
+
+    def test_long_rate_limits_and_errors_are_reported(self):
+        with self.assertRaisesRegex(RuntimeError, "rate limit"):
+            self.poster(FakeOpener(429, retry_after=60)).notify(self.offer(), 100, False, None)
+        with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+            self.poster(FakeOpener(403)).notify(self.offer(), 100, False, None)
+
+    def test_deleting_a_message_that_is_already_gone_is_fine(self):
+        opener = FakeOpener(429, 404)
+        self.poster(opener).delete_message(5)
+        self.assertEqual(opener.methods, ["DELETE", "DELETE"])
+        with self.assertRaisesRegex(RuntimeError, "rate limit"):
+            self.poster(FakeOpener(429, 429)).delete_message(5)
+        with self.assertRaisesRegex(RuntimeError, "HTTP 500"):
+            self.poster(FakeOpener(500)).delete_message(5)
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):

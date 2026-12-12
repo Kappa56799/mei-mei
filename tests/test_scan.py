@@ -291,10 +291,10 @@ class StateTests(unittest.TestCase):
 
     def test_refresh_keeps_history_and_other_stores_and_categories(self):
         paradigit, amazon = Retailer.PARADIGIT, Retailer.AMAZON_UK
-        state.update(self.path, RAM, paradigit, [offer(paradigit, 10000)], True)
-        state.update(self.path, GPU, paradigit, [offer(paradigit, 80000)], True)
-        state.update(self.path, RAM, amazon, [offer(amazon, 9500)], True)
-        state.update(self.path, RAM, paradigit, [offer(paradigit, 12000)], True)
+        state.update(self.path, [(RAM, paradigit, [offer(paradigit, 10000)], True)])
+        state.update(self.path, [(GPU, paradigit, [offer(paradigit, 80000)], True)])
+        state.update(self.path, [(RAM, amazon, [offer(amazon, 9500)], True)])
+        state.update(self.path, [(RAM, paradigit, [offer(paradigit, 12000)], True)])
         snapshots = state.load(self.path)
         ram, gpu = snapshots[RAM], snapshots[GPU]
         self.assertEqual(len(ram.offers), 2)

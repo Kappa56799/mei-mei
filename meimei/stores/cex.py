@@ -4,7 +4,7 @@ import json
 import math
 import re
 
-from ..models import Availability, Category, Offer, Retailer, cpu_model_from_title
+from ..models import Availability, Category, Offer, Retailer
 
 SEARCH_URL = "https://search.webuy.io/1/indexes/*/queries"
 _DESKTOP_DDR5_ID = 1086
@@ -72,5 +72,5 @@ def _offer(hit, category):
         retailer=Retailer.CEX_IE,
         shipping=495 if price < 10_000 else 0,
         ram_gb=category.ram_capacity(title),
-        cpu_model=cpu_model_from_title(title) if category is Category.CPU else None,
+        cpu_model=category.cpu_model(title),
     )

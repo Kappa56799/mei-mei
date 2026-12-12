@@ -41,15 +41,6 @@ def _save(path, blocked, pending):
     )
 
 
-def set_blocked(path, url, blocked):
-    urls, pending = read(path)
-    if blocked:
-        urls.add(url)
-    else:
-        urls.discard(url)
-    _save(path, urls, pending)
-
-
 def set_fake(path, url, message_id, blocked):
     """Block/unblock a URL and queue/cancel its alert deletion in one atomic state write."""
     urls, pending = read(path)

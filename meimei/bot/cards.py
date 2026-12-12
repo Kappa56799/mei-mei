@@ -77,69 +77,39 @@ class Poster:
         self._token = token
         self._opener = urllib.request.build_opener(_NoRedirects)
 
-    def _post(self, body):
-        request = urllib.request.Request(
-            f"https://discord.com/api/v10/channels/{self.channel_id}/messages",
-            body,
-            {
-                "Authorization": f"Bot {self._token}",
-                "Content-Type": "application/json",
-                "User-Agent": _USER_AGENT,
-            },
-        )
-        try:
-            with self._opener.open(request, timeout=10) as response:
-                return response.status, b""
-        except urllib.error.HTTPError as error:
-            return error.code, error.read()
-        except OSError:
-            raise RuntimeError("could not reach the Discord API") from None
+    def _send(self, method, path, body=None):
+        """Sends a request, retrying once after a short rate limit. Returns the status."""
+        headers = {"Authorization": f"Bot {self._token}", "User-Agent": _USER_AGENT}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        url = f"https://discord.com/api/v10/channels/{self.channel_id}/messages{path}"
+        request = urllib.request.Request(url, body, headers, method=method)
+        for attempt in range(2):
+            try:
+                with self._opener.open(request, timeout=10) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                status, reply = error.code, error.read()
+            except OSError:
+                raise RuntimeError("could not reach the Discord API") from None
+            wait = retry_delay(reply) if status == 429 and attempt == 0 else None
+            if wait is None:
+                return status
+            time.sleep(wait)
+        return status
 
     def notify(self, offer, cents, delivered, target):
         body = json.dumps(payload(offer, cents, delivered, target)).encode()
-        status, reply = self._post(body)
-        if status == 429:
-            wait = retry_delay(reply)
-            if wait is None:
-                raise RuntimeError(_RATE_LIMITED)
-            time.sleep(wait)
-            status, reply = self._post(body)
+        status = self._send("POST", "", body)
         if not 200 <= status < 300:
             raise RuntimeError(
                 _ERRORS.get(status, f"Discord create-message request failed (HTTP {status})")
             )
 
     def delete_message(self, message_id):
-        request = urllib.request.Request(
-            f"https://discord.com/api/v10/channels/{self.channel_id}/messages/{message_id}",
-            headers={
-                "Authorization": f"Bot {self._token}",
-                "User-Agent": _USER_AGENT,
-            },
-            method="DELETE",
-        )
-        try:
-            with self._opener.open(request, timeout=10) as response:
-                status, reply = response.status, b""
-        except urllib.error.HTTPError as error:
-            status, reply = error.code, error.read()
-        except OSError:
-            raise RuntimeError("could not reach the Discord API") from None
-        if status == 404:
-            return  # The message is already gone.
+        status = self._send("DELETE", f"/{message_id}")
         if status == 429:
-            wait = retry_delay(reply)
-            if wait is None:
-                raise RuntimeError(_RATE_LIMITED)
-            time.sleep(wait)
-            try:
-                with self._opener.open(request, timeout=10) as response:
-                    status = response.status
-            except urllib.error.HTTPError as error:
-                status = error.code
-            except OSError:
-                raise RuntimeError("could not reach the Discord API") from None
-            if status == 404:
-                return
-        if not 200 <= status < 300:
+            raise RuntimeError(_RATE_LIMITED)
+        # 404 means the message is already gone.
+        if status != 404 and not 200 <= status < 300:
             raise RuntimeError(f"Discord delete-message request failed (HTTP {status})")

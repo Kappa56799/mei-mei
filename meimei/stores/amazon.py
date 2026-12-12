@@ -2,7 +2,7 @@
 
 import re
 
-from ..models import Availability, Category, Offer, Retailer, cpu_model_from_title
+from ..models import Availability, Category, Offer, Retailer
 from .text import money_parts, plain_text
 
 _CARD = re.compile(
@@ -85,7 +85,7 @@ def parse_page(html, retailer: Retailer, category: Category):
                 stock=Availability.UNAVAILABLE if unavailable else Availability.IN_STOCK,
                 retailer=retailer,
                 ram_gb=category.ram_capacity(title),
-                cpu_model=cpu_model_from_title(title) if category is Category.CPU else None,
+                cpu_model=category.cpu_model(title),
             )
         )
     if not recognised and "s-no-results" not in html:

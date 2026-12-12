@@ -79,9 +79,10 @@ def load(path):
     return snapshots
 
 
-def update(path, category, retailer, offers, complete):
-    """Merges one store's results into the saved file."""
+def update(path, results):
+    """Merges a scan's (category, retailer, offers, complete) results into the saved file."""
     with locked(path.with_name("prices.lock")):
         snapshots = load(path)
-        snapshots[category].record(retailer, offers, complete)
+        for category, retailer, offers, complete in results:
+            snapshots[category].record(retailer, offers, complete)
         save_json(path, [snapshot.to_json() for snapshot in snapshots])
