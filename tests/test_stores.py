@@ -60,8 +60,20 @@ class ModelTests(unittest.TestCase):
     def test_amazon_searches_ram_generally_and_by_capacity(self):
         queries = ["DDR5+RAM", "8GB+DDR5+RAM", "16GB+DDR5+RAM", "32GB+DDR5+RAM", "64GB+DDR5+RAM"]
         self.assertEqual(
-            [page_url(Retailer.AMAZON_DE, RAM, page) for page in range(1, 6)],
-            [f"https://www.amazon.de/s?k={query}&i=computers" for query in queries],
+            [page_url(Retailer.AMAZON_DE, RAM, page) for page in range(1, 16)],
+            [
+                f"https://www.amazon.de/s?k={query}&i=computers{more}"
+                for query in queries
+                for more in ("", "&page=2", "&page=3")
+            ],
+        )
+        self.assertEqual(
+            [page_url(Retailer.AMAZON_UK, GPU, page) for page in (1, 2, 3)],
+            [
+                "https://www.amazon.co.uk/s?k=Radeon+RX+9070+XT&i=computers",
+                "https://www.amazon.co.uk/s?k=Radeon+RX+9070+XT&i=computers&page=2",
+                "https://www.amazon.co.uk/s?k=Radeon+RX+9070+XT&i=computers&page=3",
+            ],
         )
         self.assertEqual(
             [page_url(Retailer.AMAZON_IE, Category.CPU, page) for page in (1, 2)],
@@ -396,3 +408,58 @@ class FetchTests(unittest.TestCase):
     def test_an_empty_first_page_still_fails(self):
         with self.assertRaisesRegex(RuntimeError, "catalog page 1"):
             self.fetch("<html>nothing here</html>")
+
+
+def amazon_gpu(asin, title="Radeon RX 9070 XT 16G"):
+    return (
+        f'<div data-asin="{asin}" data-component-type="s-search-result">'
+        f"<h2>{title}</h2>"
+        '<span class="a-price"><span class="a-offscreen">€699.00</span></span></div>'
+    )
+
+
+class AmazonFetchTests(unittest.TestCase):
+    def fetch(self, pages, category=GPU):
+        """Fetches with `pages` mapping page numbers to bodies, or to an error to raise."""
+        requested = []
+
+        def download(retailer, category, page):
+            requested.append(page)
+            body = pages[page]
+            if isinstance(body, Exception):
+                raise body
+            return body
+
+        with patch.object(fetch, "download", download), patch.object(fetch.time, "sleep"):
+            catalog = fetch.fetch(Retailer.AMAZON_IE, category, 3)
+        return catalog, requested
+
+    def test_reads_three_results_pages_per_search(self):
+        catalog, requested = self.fetch(
+            {1: amazon_gpu("B0000000A1"), 2: amazon_gpu("B0000000A2"), 3: amazon_gpu("B0000000A3")}
+        )
+        self.assertEqual(requested, [1, 2, 3])
+        self.assertEqual(len(catalog.offers), 3)
+        self.assertIsNone(catalog.warning)
+
+    def test_a_blocked_page_skips_only_the_rest_of_its_search(self):
+        blocked = ValueError("Amazon search results unavailable")
+        ram = "Corsair 32GB DDR5 RAM 6000MHz CL30"
+        pages = {page: amazon_gpu(f"B00000{page:04d}", ram) for page in range(1, 16)}
+        pages[2] = blocked  # the general RAM search, page 2
+        pages[7] = blocked  # the 16 GB search, page 1
+        catalog, requested = self.fetch(pages, RAM)
+        self.assertEqual(requested, [1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15])
+        self.assertIn("catalog page 2", catalog.warning)
+        self.assertIn("and 1 more", catalog.warning)
+
+    def test_an_empty_page_ends_its_search(self):
+        empty = '<div class="s-no-results"></div>'
+        catalog, requested = self.fetch({1: amazon_gpu("B0000000A1"), 2: empty})
+        self.assertEqual(requested, [1, 2])
+        self.assertIsNone(catalog.warning)
+
+    def test_fails_only_when_nothing_could_be_read(self):
+        blocked = ValueError("Amazon search results unavailable")
+        with self.assertRaisesRegex(RuntimeError, "catalog page 1"):
+            self.fetch({1: blocked})
