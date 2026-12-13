@@ -341,6 +341,36 @@ def amazon_gpu(asin, title="Radeon RX 9070 XT 16G"):
     )
 
 
+class AmazonCardTests(unittest.TestCase):
+    def test_gpu_parts_and_implausible_prices_are_skipped(self):
+        html = (
+            amazon_gpu("B0WATERBLK", "Alphacool Core RX 9070 XT Taichi inkl. Backplate (14752)")
+            + amazon_gpu("B0WASSERKH", "Alphacool Core RX 9070 XT Mercury GPU-Wasserkühler")
+            + amazon_gpu("B0REALCARD")
+        ).replace("€699.00", "€270.83")
+        self.assertEqual(amazon.parse_page(html, Retailer.AMAZON_IE, GPU), [])
+        (offer,) = amazon.parse_page(html.replace("€270.83", "€899.00"), Retailer.AMAZON_IE, GPU)
+        self.assertEqual(offer.id, "B0REALCARD")
+
+    def test_the_last_card_stops_at_the_next_results_item(self):
+        card = (
+            '<div data-index="5" data-asin="B0LASTCARD" data-component-type="s-search-result">'
+            "<h2>Radeon RX 9070 XT 16G</h2>Add to basket</div>"
+        )
+        carousel = (
+            '<div data-asin="" data-index="6" class="s-widget">Sponsored '
+            '<span class="a-price"><span class="a-offscreen">€1,495.28</span></span>'
+            "Availability Include Out of Stock</div>"
+        )
+        self.assertEqual(amazon.parse_page(card + carousel, Retailer.AMAZON_IE, GPU), [])
+        priced = card.replace(
+            "Add to basket",
+            '<span class="a-price"><span class="a-offscreen">€899.00</span></span>Add to basket',
+        )
+        (offer,) = amazon.parse_page(priced + carousel, Retailer.AMAZON_IE, GPU)
+        self.assertEqual((offer.price, offer.stock), (89_900, Availability.IN_STOCK))
+
+
 class AmazonFetchTests(unittest.TestCase):
     def fetch(self, pages, category=GPU):
         """Fetches with `pages` mapping page numbers to bodies, or to an error to raise."""
