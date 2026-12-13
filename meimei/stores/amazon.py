@@ -8,6 +8,8 @@ from .text import money_parts, plain_text
 _CARD = re.compile(
     r"""<div\b[^>]*\bdata-component-type\s*=\s*["']s-search-result["'][^>]*>""", re.I | re.S
 )
+# Every item in the results list, search result or not, has a data-index.
+_RESULT_ITEM = re.compile(r"""<div\b[^>]*\bdata-index\s*=""", re.I)
 _ASIN = re.compile(r"""\bdata-asin\s*=\s*["']([a-z0-9]{10})["']""", re.I)
 _TITLE = re.compile(r"<h2\b[^>]*>(.*?)</h2\s*>", re.I | re.S)
 _PRICE_SPAN = re.compile(
@@ -32,12 +34,16 @@ _UNAVAILABLE = re.compile(
 )
 _NOT_A_COMPONENT = re.compile(
     r"\b(?:motherboard|mainboard|desktop pc|gaming pc|gaming-pc|bundle|water block|waterblock"
-    r"|kühlblock|gaming computer|gaming desktop|prebuilt|fertig-pc|komplett-pc|mini-pc)\b",
+    r"|kühlblock|wasserk\S{0,2}hler|backplate|gaming computer|gaming desktop|prebuilt"
+    r"|fertig-pc|komplett-pc|mini-pc)\b",
     re.I,
 )
 _RAM_WORD = re.compile(
     r"\b(?:ram|sodimm|dimm|memory|arbeitsspeicher|speichermodul|speicherkit)\b", re.I
 )
+
+
+_GPU_FLOOR = 40_000  # cents or pence
 
 
 def _price(body, retailer):
@@ -60,8 +66,11 @@ def parse_page(html, retailer: Retailer, category: Category):
         asin = _ASIN.search(card[0])
         if not asin:
             continue
+        # A card ends at the next item, so the last one doesn't run into the
+        # sponsored carousels below the results and take a price from them.
         end = cards[index + 1].start() if index + 1 < len(cards) else len(html)
-        body = html[card.end() : end]
+        item = _RESULT_ITEM.search(html, card.end(), end)
+        body = html[card.end() : item.start() if item else end]
         heading = _TITLE.search(body)
         if not heading:
             continue
@@ -72,6 +81,9 @@ def parse_page(html, retailer: Retailer, category: Category):
         if category is Category.RAM and not _RAM_WORD.search(title):
             continue
         price = _price(body, retailer)
+        # No new RX 9070 XT sells for this little: it's a part for one, or a scam.
+        if category is Category.GPU and price is not None and price < _GPU_FLOOR:
+            continue
         unavailable = bool(_UNAVAILABLE.search(plain_text(body)))
         if price is None and not unavailable:
             continue

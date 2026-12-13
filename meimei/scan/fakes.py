@@ -2,7 +2,7 @@
 
 import time
 
-from .files import read_json, save_json
+from .files import locked, read_json, save_json
 
 
 def read(path):
@@ -31,6 +31,11 @@ def read(path):
     return set(blocked), queued
 
 
+def _changing(path):
+    # The Fake button and the scanner both rewrite the file, from different threads.
+    return locked(path.with_name(path.name + ".lock"))
+
+
 def _save(path, blocked, pending):
     save_json(
         path,
@@ -43,14 +48,15 @@ def _save(path, blocked, pending):
 
 def set_fake(path, url, message_id, blocked):
     """Block/unblock a URL and queue/cancel its alert deletion in one atomic state write."""
-    urls, pending = read(path)
-    if blocked:
-        urls.add(url)
-        pending[message_id] = time.time_ns()
-    else:
-        urls.discard(url)
-        pending.pop(message_id, None)
-    _save(path, urls, pending)
+    with _changing(path):
+        urls, pending = read(path)
+        if blocked:
+            urls.add(url)
+            pending[message_id] = time.time_ns()
+        else:
+            urls.discard(url)
+            pending.pop(message_id, None)
+        _save(path, urls, pending)
 
 
 def pending_before(path, scan_started_at):
@@ -63,7 +69,8 @@ def pending_before(path, scan_started_at):
 
 def deleted(path, message_id):
     """Forget a queued deletion after Discord confirms deletion or says it is already gone."""
-    urls, pending = read(path)
-    if message_id in pending:
-        pending.pop(message_id)
-        _save(path, urls, pending)
+    with _changing(path):
+        urls, pending = read(path)
+        if message_id in pending:
+            pending.pop(message_id)
+            _save(path, urls, pending)

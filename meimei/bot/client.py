@@ -71,8 +71,8 @@ async def watch_panels(client, scan, path):
                 await update_panel(client.alert_channel, embed, ids, "dashboard", path)
                 await remove_old_panels(client.alert_channel, ids, path)
                 last_report = report
-        except (discord.HTTPException, OSError, ValueError) as error:
-            print(f"Could not update Discord panels: {error}", file=sys.stderr, flush=True)
+        except Exception as error:  # keep the dashboard updating whatever went wrong
+            print(f"Could not update Discord panels: {error!r}", file=sys.stderr, flush=True)
             await asyncio.sleep(30)
         else:
             await asyncio.sleep(5)
