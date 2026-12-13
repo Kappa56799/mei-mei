@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from http.client import HTTPException
 
 from ..models import CPU_MODELS, RAM_CAPACITIES, Category, Offer, Retailer
-from . import amazon, cex, paradigit, retailers
+from . import amazon, paradigit, retailers
 from .text import NoListings
 
 USER_AGENT = "ram-gpu-watch/0.1"
@@ -82,8 +82,6 @@ def _amazon_page(category, page):
 
 
 def page_url(retailer: Retailer, category: Category, page):
-    if retailer is Retailer.CEX_IE:
-        return cex.SEARCH_URL
     if retailer.is_amazon:
         search, result_page = _amazon_page(category, page)
         query = _amazon_searches(category)[search]
@@ -95,14 +93,10 @@ def page_url(retailer: Retailer, category: Category, page):
 
 def download(retailer, category, page):
     headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "gzip"}
-    data = None
-    if retailer is Retailer.CEX_IE:
-        headers["Content-Type"] = "application/json"
-        data = cex.search_body(category, page).encode()
-    elif retailer is Retailer.AMAZON_UK:
+    if retailer is Retailer.AMAZON_UK:
         # Amazon UK shows euro prices to Irish visitors unless GBP is requested.
         headers["Cookie"] = "i18n-prefs=GBP"
-    request = urllib.request.Request(page_url(retailer, category, page), data, headers)
+    request = urllib.request.Request(page_url(retailer, category, page), headers=headers)
     with urllib.request.urlopen(request, timeout=12) as response:
         body = response.read()
         if response.headers.get("Content-Encoding") == "gzip":
@@ -110,10 +104,8 @@ def download(retailer, category, page):
     return body.decode("utf-8", errors="replace")
 
 
-def parse(body, retailer, category, page):
+def parse(body, retailer, category):
     """Returns the offers on a page and whether there are no more pages to read."""
-    if retailer is Retailer.CEX_IE:
-        return cex.parse_page(body, category, page)
     if retailer is Retailer.PARADIGIT:
         return paradigit.parse_page(body, category), False
     offers = retailers.parse_page(body, retailer, category)
@@ -170,10 +162,10 @@ def fetch(retailer, category, pages):
             try:
                 body = download(retailer, category, page)
             except urllib.error.HTTPError as error:
-                if error.code == 404 and page > 1 and retailer is not Retailer.CEX_IE:
+                if error.code == 404 and page > 1:
                     break
                 raise
-            found, last_page = parse(body, retailer, category, page)
+            found, last_page = parse(body, retailer, category)
         except NoListings as error:
             # An empty page after the first means the catalog has ended.
             if page == 1:

@@ -30,7 +30,6 @@ class Retailer(Enum):
     ELARA = "Elara", "Elara", "https://www.elara.ie"
     OVERCLOCKERS = "Overclockers", "Overclockers", "https://www.overclockers.co.uk"
     SCAN = "Scan", "Scan UK", "https://www.scan.co.uk"
-    CEX_IE = "CexIe", "CeX IE (used)", "https://ie.webuy.com"
 
     def __init__(self, key, label, base):
         self.key = key

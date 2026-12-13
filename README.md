@@ -134,7 +134,6 @@ Where the delivery cost to Ireland is known, it's included in the price. Otherwi
 | Paradigit | Yes, €9.95 | [Shipping policy](https://www.paradigit.ie/customer-service/order-delivery/shipping-methods/) |
 | MemoryC | Yes, as shown on the listing | [Irish catalog](https://www.memoryc.ie/computer-memory/ddr5/c-251?fc=IE) |
 | Elara | Yes, €5.95 under €250 and free over (unknown at exactly €250) | [Delivery policy](https://www.elara.ie/delivery.aspx) |
-| CeX Ireland (used) | Yes, €4.95 under €100 and free from €100 | [Delivery fees](https://ie.support.webuy.com/support/solutions/articles/80000944225-what-are-your-delivery-fees) |
 | Amazon IE, DE, ES, FR, UK | No | [Amazon UK import charges](https://digprjsurvey.amazon.co.uk/csad/help/node/G8VRJ7Y8Z3T5WPV3) |
 | Caseking | No | [Delivery costs](https://www.caseking.de/en/cp/shipping_costs/cp_000014.html) |
 | Overclockers UK | No | [Delivery to Ireland](https://help.overclockers.co.uk/hc/en-gb/articles/25405437428125-Do-you-deliver-to-Ireland) |

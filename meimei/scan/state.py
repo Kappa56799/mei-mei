@@ -48,10 +48,18 @@ class Snapshot:
     @classmethod
     def from_json(cls, data):
         snapshot = cls()
-        snapshot.offers = [Offer.from_json(offer) for offer in data["offers"]]
+        # Listings from stores that were removed since, such as CeX, are dropped.
+        known = {retailer.key for retailer in Retailer}
+        snapshot.offers = [
+            Offer.from_json(offer)
+            for offer in data["offers"]
+            if offer.get("retailer", "Paradigit") in known
+        ]
         snapshot.history = data["history"]
         snapshot.checked = {
-            Retailer.from_key(key): at for key, at in data.get("checked", {}).items()
+            Retailer.from_key(key): at
+            for key, at in data.get("checked", {}).items()
+            if key in known
         }
         # Very old files had a single timestamp, from when Paradigit was the only store.
         if data.get("updated") is not None:
