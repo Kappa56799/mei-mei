@@ -60,7 +60,7 @@ _DASHES = r"\-֊־᐀᠆‐-―⸗⸚⸺⸻⹀〜〰゠︱︲﹘﹣－"
 _LAPTOP = re.compile(
     rf"\b(?:so[\s{_DASHES}]*dimm|laptop|notebook(?:speicher)?|262[\s{_DASHES}]*pins?)\b", re.I
 )
-_KIT = re.compile(r"\b(\d{1,2})\s*[x×*]\s*(\d{1,4})\s*gb\b", re.I)
+_KIT = re.compile(r"\b(\d{1,2})\s*[x×*]\s*(\d{1,4})\s*(?:gb\b|(?=\)))", re.I)
 _CAPACITY = re.compile(r"\b(\d{1,4})\s*gb\b", re.I)
 
 
@@ -117,6 +117,9 @@ _SPEED = re.compile(
     re.I,
 )
 _LATENCY = re.compile(r"\b(?:cas(?:\s*latency)?|cl|c)[\s-]?(\d{2})\b", re.I)
+# Part numbers carry the latency when the title doesn't: Corsair ...6000C36 or ...6000Z30,
+# G.Skill ...6400J32..., Kingston KF560C40...
+_PART_LATENCY = re.compile(r"\b[a-z0-9]*?\d{4}[czj](\d{2})|\bkf5\d{2}c(\d{2})", re.I)
 
 
 class RamTier(IntEnum):
@@ -133,12 +136,12 @@ class RamTier(IntEnum):
     def from_title(cls, title):
         """Kits slower than mid, or with no speed or CAS latency in the title, have no tier."""
         speed = _SPEED.search(title)
-        latency = _LATENCY.search(title)
+        latency = _LATENCY.search(title) or _PART_LATENCY.search(title)
         if not speed or not latency:
             return None
         # PC5 ratings are in MB/s, eight times the transfer rate.
         mts = int(speed[1] or speed[2]) if speed[1] or speed[2] else int(speed[3]) // 8
-        cl = int(latency[1])
+        cl = int(latency[1] or latency[2])
         if mts >= 6000 and cl <= 36:
             return cls.GOOD
         if mts >= 5600 and cl <= 40:

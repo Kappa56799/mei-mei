@@ -32,14 +32,25 @@ class ModelTests(unittest.TestCase):
                 "DDR5-6000 CL36 kit",
                 "DDR5 64GB PC 6000 CL30",
                 "DDR5 (PC5-48000) CL30",
+                # CeX titles, where the latency is only in the part number.
+                "Corsair Vengeance Grey (2x16GB) 6000MTs CMK32GX5M2E6000Z36",
+                "Corsair Vengeance RGB White (2x16GB) 6000MT/s CMH32GX5M2B6000C30W",
+                "G.Skill Trident Z5 Silver (2x16GB) 6400MT/s F5-6400J3239G16GX2-TR5S",
             ],
-            RamTier.MID: ["DDR5 6000MHz CL40", "DDR5 5600MHz CL36", "DDR5 5600 MHz C40"],
+            RamTier.MID: [
+                "DDR5 6000MHz CL40",
+                "DDR5 5600MHz CL36",
+                "DDR5 5600 MHz C40",
+                "Kingston Fury Beast RGB (1x16GB) 6000MTs KF560C40BBA-16",
+                "Corsair Vengeance Black (2x32GB) 6000MT/s CMK64GX5M2D6000C40",
+            ],
             None: [
                 "DDR5 4800MHz CL40",
                 "DDR5 5200MHz CL40",
                 "DDR5 5600MHz CL46",
                 "DDR5 6000MHz",
                 "DDR5 CL30",
+                "Samsung Green (1x8GB) 5600MT/s M323R1GB4DB0-CWMOL",
             ],
         }
         for tier, titles in expected.items():
@@ -314,13 +325,13 @@ class CexTests(unittest.TestCase):
                 hit("STOREONLY", "16GB DDR5 DIMM", desktop, 100, 0),
             ]
         )
-        self.assertEqual(
-            json.loads(cex.search_body(RAM, 1))["requests"][0],
-            {
-                "indexName": "prod_cex_ie_price_asc",
-                "params": "query=&filters=categoryId%3D1086&hitsPerPage=50&page=0",
-            },
+        request = json.loads(cex.search_body(RAM, 1))["requests"][0]
+        self.assertEqual(request["indexName"], "prod_cex_ie")
+        # categoryId is text on CeX, so "categoryId=1086" (a number filter) matches nothing.
+        self.assertTrue(
+            request["params"].startswith("query=&filters=categoryId:1086&hitsPerPage=1000&page=0&")
         )
+        self.assertIn('attributesToRetrieve=["boxId",', request["params"])
         offers, last_page = cex.parse_page(body, RAM, 1)
         self.assertTrue(last_page)
         first, second = offers
@@ -345,12 +356,16 @@ class CexTests(unittest.TestCase):
         self.assertEqual(offers[0].url, "https://ie.webuy.com/product-detail?id=XT")
         self.assertEqual(offers[0].delivered, 75_000)
         self.assertEqual(
-            json.loads(cex.search_body(GPU, 2))["requests"][0]["params"],
-            "query=9070xt&hitsPerPage=50&page=1",
+            json.loads(cex.search_body(GPU, 2))["requests"][0]["params"].split("&attr")[0],
+            "query=9070xt&hitsPerPage=1000&page=1",
         )
         with self.assertRaises(ValueError):
             cex.parse_page(body, GPU, 2)
         self.assertTrue(cex.parse_page(cex_body([], page=1, pages=2), GPU, 2)[1])
+
+    def test_kits_written_without_gb_have_a_size(self):
+        title = "Silicon power Xpower Zenith RGB Black (2x16) 6000MT/s SP032GXLWU60FFDF"
+        self.assertEqual(RAM.ram_capacity(title), 32)
 
     def test_unexpected_json_is_an_error(self):
         with self.assertRaises(ValueError):

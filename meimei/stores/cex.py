@@ -9,18 +9,26 @@ from ..models import Availability, Category, Offer, Retailer
 SEARCH_URL = "https://search.webuy.io/1/indexes/*/queries"
 _DESKTOP_DDR5_ID = 1086
 _DESKTOP_DDR5_NAME = "Memory - Desktop DDR5"
+_AMD_CPU_ID = 910
+# Only the fields the parser reads, which keeps a full category to a few KB.
+_FIELDS = "boxId,boxName,categoryId,categoryName,sellPrice,ecomQuantity,origin"
 _PRODUCT_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def search_body(category: Category, page):
+    # categoryId is stored as text, so it needs the facet form ":" rather than "=".
     if category is Category.RAM:
-        index, query = "prod_cex_ie_price_asc", f"query=&filters=categoryId%3D{_DESKTOP_DDR5_ID}"
+        query = f"query=&filters=categoryId:{_DESKTOP_DDR5_ID}"
     elif category is Category.CPU:
-        index, query = "prod_cex_ie", "query=x3d"
+        query = f"query=AM5&filters=categoryId:{_AMD_CPU_ID}"
     else:
-        index, query = "prod_cex_ie", "query=9070xt"
-    params = f"{query}&hitsPerPage=50&page={page - 1}"
-    return json.dumps({"requests": [{"indexName": index, "params": params}]})
+        query = "query=9070xt"
+    fields = json.dumps(_FIELDS.split(","), separators=(",", ":"))
+    params = (
+        f"{query}&hitsPerPage=1000&page={page - 1}"
+        f"&attributesToRetrieve={fields}&attributesToHighlight=[]"
+    )
+    return json.dumps({"requests": [{"indexName": "prod_cex_ie", "params": params}]})
 
 
 def parse_page(body, category: Category, page):
