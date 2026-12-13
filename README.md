@@ -153,7 +153,7 @@ Add these to the end of the run command, for example `uv run --no-dev --env-file
 | `--interval <minutes>` | 5 | Time between scans |
 | `--pages <number>` | 3 | Most catalog pages to read per category at each store |
 
-Scan UK always reads one page. Amazon searches for the GPU, each CPU target, and five RAM queries (general, 8, 16, 32 and 64 GB).
+Scan UK always reads one page. Amazon runs its own searches instead: the GPU and five RAM searches (general, 8, 16, 32 and 64 GB), reading 3 results pages of each, plus one page for each CPU target. A blocked Amazon page skips only the rest of its own search.
 
 To scan once, post any alerts and exit:
 
@@ -166,7 +166,7 @@ uv run --no-dev --env-file .env meimei --check
 | Message or problem | What to do |
 |---|---|
 | `Amazon search results unavailable` | Amazon probably blocked that request. It's retried on the next scan. If it keeps happening, the page layout may have changed. |
-| `Partial refresh` | The first page loaded but a later one didn't. The results that did load are still used. |
+| `Partial refresh` | Some pages loaded but others didn't. The results that did load are still used. |
 | Slash commands don't appear | Check the bot was invited with the `applications.commands` scope. |
 | No dashboard or alerts | Check the bot has **View Channel**, **Send Messages** and **Embed Links**. |
 | Buttons don't respond | Make sure the bot is running. |

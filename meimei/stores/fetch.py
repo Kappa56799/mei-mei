@@ -13,6 +13,8 @@ from .text import NoListings
 
 USER_AGENT = "ram-gpu-watch/0.1"
 AMAZON_SEARCH_DELAY = 2
+# Results pages read for each Amazon RAM and GPU search.
+AMAZON_RESULT_PAGES = 3
 
 
 @dataclass
@@ -62,20 +64,31 @@ _LATER_PAGES = {
 }
 
 
-def _amazon_query(category, page):
+def _amazon_searches(category):
     if category is Category.CPU:
-        return f"Ryzen+7+{CPU_MODELS[page - 1]}"
+        return [f"Ryzen+7+{model}" for model in CPU_MODELS]
     if category is Category.GPU:
-        return "Radeon+RX+9070+XT"
-    # RAM page 1 is the general search, followed by one search per capacity.
-    return "DDR5+RAM" if page == 1 else f"{RAM_CAPACITIES[page - 2]}GB+DDR5+RAM"
+        return ["Radeon+RX+9070+XT"]
+    # The general RAM search, then one per capacity.
+    return ["DDR5+RAM"] + [f"{size}GB+DDR5+RAM" for size in RAM_CAPACITIES]
+
+
+def _amazon_page(category, page):
+    """The search, and the results page within it, that page number `page` stands for."""
+    # CPU searches name the exact model, so their later pages are other products.
+    per_search = 1 if category is Category.CPU else AMAZON_RESULT_PAGES
+    search, result_page = divmod(page - 1, per_search)
+    return search, result_page + 1
 
 
 def page_url(retailer: Retailer, category: Category, page):
     if retailer is Retailer.CEX_IE:
         return cex.SEARCH_URL
     if retailer.is_amazon:
-        return f"{retailer.base}/s?k={_amazon_query(category, page)}&i=computers"
+        search, result_page = _amazon_page(category, page)
+        query = _amazon_searches(category)[search]
+        more = "" if result_page == 1 else f"&page={result_page}"
+        return f"{retailer.base}/s?k={query}&i=computers{more}"
     more = "" if page == 1 else _LATER_PAGES.get(retailer, "").format(page=page)
     return retailer.base + _CATALOGS[retailer][category].format(page=page, more=more)
 
@@ -103,27 +116,56 @@ def parse(body, retailer, category, page):
         return cex.parse_page(body, category, page)
     if retailer is Retailer.PARADIGIT:
         return paradigit.parse_page(body, category), False
-    if retailer.is_amazon:
-        return amazon.parse_page(body, retailer, category), False
     offers = retailers.parse_page(body, retailer, category)
     return offers, retailer is Retailer.ELARA and not offers
 
 
 def page_count(retailer, category, pages):
     if retailer.is_amazon:
-        if category is Category.RAM:
-            return 1 + len(RAM_CAPACITIES)
-        return len(CPU_MODELS) if category is Category.CPU else 1
+        searches = len(_amazon_searches(category))
+        return searches if category is Category.CPU else searches * AMAZON_RESULT_PAGES
     return 1 if retailer is Retailer.SCAN else pages
+
+
+def _fetch_amazon(retailer, category):
+    """Runs every Amazon search. A blocked or empty page skips the rest of its search."""
+    offers = {}
+    errors = []
+    read = 0
+    skipped = None
+    for page in range(1, page_count(retailer, category, 1) + 1):
+        search, _ = _amazon_page(category, page)
+        if search == skipped:
+            continue
+        if page > 1:
+            time.sleep(AMAZON_SEARCH_DELAY)
+        try:
+            found = amazon.parse_page(download(retailer, category, page), retailer, category)
+        except (OSError, HTTPException, ValueError, EOFError) as error:
+            errors.append(f"catalog page {page}: {error}")
+            skipped = search
+            continue
+        read += 1
+        if not found:
+            skipped = search
+        for offer in found:
+            offers.setdefault(offer.id, offer)
+    if not read:
+        raise RuntimeError(errors[0])
+    warning = None
+    if errors:
+        more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
+        warning = f"Partial refresh · {errors[0]}{more}"
+    return Catalog([offers[key] for key in sorted(offers)], warning)
 
 
 def fetch(retailer, category, pages):
     """Reads a store's catalog. A failure after page 1 keeps what was already read."""
+    if retailer.is_amazon:
+        return _fetch_amazon(retailer, category)
     offers = {}
     warning = None
     for page in range(1, page_count(retailer, category, pages) + 1):
-        if retailer.is_amazon and page > 1:
-            time.sleep(AMAZON_SEARCH_DELAY)
         try:
             try:
                 body = download(retailer, category, page)
