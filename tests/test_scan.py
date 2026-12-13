@@ -328,6 +328,18 @@ class StateTests(unittest.TestCase):
         self.assertEqual(ram.checked[Retailer.PARADIGIT], 10)
         self.assertEqual(listing.ram_gb, 32)
 
+    def test_listings_from_removed_stores_are_dropped(self):
+        removed = {**offer(Retailer.PARADIGIT, 100).to_json(), "id": "X", "retailer": "CexIe"}
+        section = {
+            "offers": [removed, offer(Retailer.PARADIGIT, 100).to_json()],
+            "history": {},
+            "checked": {"CexIe": 1, "Paradigit": 2},
+        }
+        self.path.write_text(json.dumps([section]))
+        ram = state.load(self.path)[RAM]
+        self.assertEqual([item.retailer for item in ram.offers], [Retailer.PARADIGIT])
+        self.assertEqual(ram.checked, {Retailer.PARADIGIT: 2})
+
     def test_extra_sections_are_ignored(self):
         self.path.write_text(
             '[{"offers":[],"history":{"k":{"low":1,"last":2,"change":3}}},'

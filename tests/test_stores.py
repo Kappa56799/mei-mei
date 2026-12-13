@@ -1,11 +1,10 @@
 """Store page parsing and listing classification."""
 
-import json
 import unittest
 from unittest.mock import patch
 
 from meimei.models import Availability, Category, RamTier, Retailer
-from meimei.stores import amazon, cex, fetch, fx, paradigit, retailers
+from meimei.stores import amazon, fetch, fx, paradigit, retailers
 from meimei.stores.fetch import page_url
 
 RAM, GPU = Category.RAM, Category.GPU
@@ -32,7 +31,7 @@ class ModelTests(unittest.TestCase):
                 "DDR5-6000 CL36 kit",
                 "DDR5 64GB PC 6000 CL30",
                 "DDR5 (PC5-48000) CL30",
-                # CeX titles, where the latency is only in the part number.
+                # Titles where the latency is only in the part number.
                 "Corsair Vengeance Grey (2x16GB) 6000MTs CMK32GX5M2E6000Z36",
                 "Corsair Vengeance RGB White (2x16GB) 6000MT/s CMH32GX5M2B6000C30W",
                 "G.Skill Trident Z5 Silver (2x16GB) 6400MT/s F5-6400J3239G16GX2-TR5S",
@@ -56,6 +55,10 @@ class ModelTests(unittest.TestCase):
         for tier, titles in expected.items():
             for title in titles:
                 self.assertEqual(RamTier.from_title(title), tier, title)
+
+    def test_kits_written_without_gb_have_a_size(self):
+        title = "Silicon power Xpower Zenith RGB Black (2x16) 6000MT/s SP032GXLWU60FFDF"
+        self.assertEqual(RAM.ram_capacity(title), 32)
 
     def test_amazon_searches_ram_generally_and_by_capacity(self):
         queries = ["DDR5+RAM", "8GB+DDR5+RAM", "16GB+DDR5+RAM", "32GB+DDR5+RAM", "64GB+DDR5+RAM"]
@@ -308,86 +311,6 @@ class RetailerTests(unittest.TestCase):
         self.assertEqual(in_stock.stock, Availability.IN_STOCK)
 
 
-def cex_body(hits, page=0, pages=1):
-    return json.dumps({"results": [{"page": page, "nbPages": pages, "hits": hits}]})
-
-
-def hit(box_id, name, category, price, quantity=1, **extra):
-    return {
-        "boxId": box_id,
-        "boxName": name,
-        "categoryName": category,
-        "sellPrice": price,
-        "ecomQuantity": quantity,
-        **extra,
-    }
-
-
-class CexTests(unittest.TestCase):
-    def test_desktop_ram_uses_retail_price_and_online_stock(self):
-        desktop = "Memory - Desktop DDR5"
-        body = cex_body(
-            [
-                hit(
-                    "DESKTOP", "32 GB PC44800 5600MHz Memory", desktop, 99.95, 2, categoryId="1086"
-                ),
-                hit("LAPTOP", "32 GB PC44800 5600MHz Memory", "Memory - Laptop DDR5", 35),
-                hit("SODIMM", "32GB DDR5 SO–DIMM", desktop, 40),
-                hit("UK", "32GB DDR5 DIMM", desktop, 20, origin="UK"),
-                hit("STOREONLY", "16GB DDR5 DIMM", desktop, 100, 0),
-            ]
-        )
-        request = json.loads(cex.search_body(RAM, 1))["requests"][0]
-        self.assertEqual(request["indexName"], "prod_cex_ie")
-        # categoryId is text on CeX, so "categoryId=1086" (a number filter) matches nothing.
-        self.assertTrue(
-            request["params"].startswith("query=&filters=categoryId:1086&hitsPerPage=1000&page=0&")
-        )
-        self.assertIn('attributesToRetrieve=["boxId",', request["params"])
-        offers, last_page = cex.parse_page(body, RAM, 1)
-        self.assertTrue(last_page)
-        first, second = offers
-        self.assertEqual((first.ram_gb, first.price, first.delivered), (32, 9_995, 10_490))
-        self.assertEqual(first.availability, Availability.IN_STOCK)
-        self.assertEqual(second.shipping_cost, 0)
-        self.assertEqual(second.availability, Availability.UNAVAILABLE)
-
-    def test_gpu_results_must_be_matching_graphics_cards(self):
-        body = cex_body(
-            [
-                hit("XT", "Sapphire Pulse Radeon RX 9070XT 16GB", "GRAPHICS-CARDS-PCI-E", 750),
-                hit("XTSPACED", "ASUS TUF Radeon RX 9070 XT 16GB", "Graphics Cards - PCI-E", 760),
-                hit("NONXT", "Sapphire Pulse Radeon RX 9070 16GB", "Graphics Cards", 600),
-                hit("PC", "Gaming PC Radeon RX 9070 XT", "Desktop PCs", 1000),
-            ],
-            pages=2,
-        )
-        offers, last_page = cex.parse_page(body, GPU, 1)
-        self.assertFalse(last_page)
-        self.assertEqual([offer.id for offer in offers], ["XT", "XTSPACED"])
-        self.assertEqual(offers[0].url, "https://ie.webuy.com/product-detail?id=XT")
-        self.assertEqual(offers[0].delivered, 75_000)
-        self.assertEqual(
-            json.loads(cex.search_body(GPU, 2))["requests"][0]["params"].split("&attr")[0],
-            "query=9070xt&hitsPerPage=1000&page=1",
-        )
-        with self.assertRaises(ValueError):
-            cex.parse_page(body, GPU, 2)
-        self.assertTrue(cex.parse_page(cex_body([], page=1, pages=2), GPU, 2)[1])
-
-    def test_kits_written_without_gb_have_a_size(self):
-        title = "Silicon power Xpower Zenith RGB Black (2x16) 6000MT/s SP032GXLWU60FFDF"
-        self.assertEqual(RAM.ram_capacity(title), 32)
-
-    def test_unexpected_json_is_an_error(self):
-        with self.assertRaises(ValueError):
-            cex.parse_page('{"results": []}', GPU, 1)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FetchTests(unittest.TestCase):
     def fetch(self, *pages):
         bodies = iter(pages)
@@ -463,3 +386,7 @@ class AmazonFetchTests(unittest.TestCase):
         blocked = ValueError("Amazon search results unavailable")
         with self.assertRaisesRegex(RuntimeError, "catalog page 1"):
             self.fetch({1: blocked})
+
+
+if __name__ == "__main__":
+    unittest.main()
