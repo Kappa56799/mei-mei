@@ -81,8 +81,8 @@ def parse_page(html, retailer: Retailer, category: Category):
         if category is Category.RAM and not _RAM_WORD.search(title):
             continue
         price = _price(body, retailer)
-        # No new RX 9070 XT sells for this little: it's a part for one, or a scam.
-        if category is Category.GPU and price is not None and price < _GPU_FLOOR:
+        # No new card we watch sells for this little: it's a part for one, or a scam.
+        if category.is_gpu and price is not None and price < _GPU_FLOOR:
             continue
         unavailable = bool(_UNAVAILABLE.search(plain_text(body)))
         if price is None and not unavailable:

@@ -55,6 +55,8 @@ class Retailer(Enum):
 
 _DDR5 = re.compile(r"\bddr\s*5\b", re.I)
 _GPU = re.compile(r"\b(?:rx[\s-]*)?9070[\s-]*xt\b", re.I)
+_RTX_5080 = re.compile(r"\brtx[\s-]*5080\b", re.I)
+_LAPTOP_PC = re.compile(r"\b(?:laptop|notebook)\b", re.I)
 _DASHES = r"\-֊־᐀᠆‐-―⸗⸚⸺⸻⹀〜〰゠︱︲﹘﹣－"
 _LAPTOP = re.compile(
     rf"\b(?:so[\s{_DASHES}]*dimm|laptop|notebook(?:speicher)?|262[\s{_DASHES}]*pins?)\b", re.I
@@ -67,12 +69,18 @@ def is_laptop_ram(text):
     return bool(_LAPTOP.search(text))
 
 
+def gpu_category(title):
+    """The GPU category a title belongs to, or None."""
+    return next((c for c in (Category.GPU, Category.RTX_5080) if c.matches(title)), None)
+
+
 class Category(IntEnum):
     """The value is the category's position in the saved price file."""
 
     RAM = 0
-    GPU = 1
+    GPU = 1  # the RX 9070 XT, named before there was a second card
     CPU = 2
+    RTX_5080 = 3
 
     @property
     def label(self):
@@ -80,11 +88,17 @@ class Category(IntEnum):
             Category.RAM: "DDR5 RAM",
             Category.GPU: "RX 9070 XT",
             Category.CPU: "CPU",
+            Category.RTX_5080: "RTX 5080",
         }[self]
 
+    @property
+    def is_gpu(self):
+        return self in (Category.GPU, Category.RTX_5080)
+
     def matches(self, title, description=""):
-        if self is Category.GPU:
-            return bool(_GPU.search(title))
+        if self.is_gpu:
+            card = _GPU if self is Category.GPU else _RTX_5080
+            return bool(card.search(title)) and not _LAPTOP_PC.search(title)
         if self is Category.CPU:
             return cpu_model_from_title(title) is not None and not _CPU_BUNDLE.search(title)
         return bool(_DDR5.search(title) or _DDR5.search(description)) and not (

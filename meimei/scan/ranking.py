@@ -45,14 +45,16 @@ def under(observation, target):
     return observation
 
 
-# A watch is (kit size, tier) for RAM, or GPU_WATCH.
+# A watch is (kit size, tier) for RAM, (CPU_WATCH_PREFIX, model) for a CPU, or one per GPU.
 GPU_WATCH = (0, 0)
+GPU_WATCHES = {Category.GPU: GPU_WATCH, Category.RTX_5080: (0, 1)}
 CPU_WATCH_PREFIX = -1
 
 
 def watch_label(watch):
-    if watch == GPU_WATCH:
-        return Category.GPU.label
+    for category, gpu_watch in GPU_WATCHES.items():
+        if watch == gpu_watch:
+            return category.label
     if isinstance(watch[1], str):
         return f"Ryzen 7 {watch[1]}"
     size, tier = watch
@@ -104,7 +106,7 @@ class BestListings:
 
     def watch_labels(self):
         watches = (
-            [GPU_WATCH]
+            list(GPU_WATCHES.values())
             + [(CPU_WATCH_PREFIX, model) for model in self.cpu_models]
             + [(size, tier) for size in self.ram_sizes for tier in RamTier]
         )
@@ -114,8 +116,8 @@ class BestListings:
         """The watch a listing competes in, or None if it shouldn't be shown at all."""
         if offer.url in self.blocked:
             return None
-        if category is Category.GPU:
-            return GPU_WATCH
+        if category.is_gpu:
+            return GPU_WATCHES[category]
         if category is Category.CPU:
             model = offer.cpu_model or cpu_model_from_title(offer.title)
             if model not in self.cpu_models:
