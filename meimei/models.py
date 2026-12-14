@@ -26,6 +26,7 @@ class Retailer(Enum):
     AMAZON_DE = "AmazonDe", "Amazon DE", "https://www.amazon.de"
     AMAZON_ES = "AmazonEs", "Amazon ES", "https://www.amazon.es"
     AMAZON_FR = "AmazonFr", "Amazon FR", "https://www.amazon.fr"
+    AMAZON_IT = "AmazonIt", "Amazon IT", "https://www.amazon.it"
     AMAZON_UK = "AmazonUk", "Amazon UK", "https://www.amazon.co.uk"
     ELARA = "Elara", "Elara", "https://www.elara.ie"
     OVERCLOCKERS = "Overclockers", "Overclockers", "https://www.overclockers.co.uk"

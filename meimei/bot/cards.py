@@ -27,7 +27,7 @@ def money(cents):
     return f"€{cents // 100}.{cents % 100:02d}"
 
 
-def payload(offer, cents, delivered, target):
+def payload(offer, cents, delivered, target, restock=False):
     price = ("≈" if offer.retailer.currency == "£" else "") + money(cents)
     basis = "delivered" if delivered else "check delivery at checkout"
     tier = RamTier.from_title(offer.title) if offer.ram_gb is not None else None
@@ -41,6 +41,8 @@ def payload(offer, cents, delivered, target):
         name, color = "🎮 RTX 5080", 0x76B900
     else:
         name, color = "🎮 RX 9070 XT", 0x3273D5
+    if restock:
+        name = f"🔔 {name.split(' ', 1)[1]} back in stock"
     title = " ".join(offer.title.split())[:120]
     description = f"{title}\n**{offer.retailer.label}** · {basis}"
     if target is not None and target > cents:
@@ -100,8 +102,8 @@ class Poster:
             time.sleep(wait)
         return status
 
-    def notify(self, offer, cents, delivered, target):
-        body = json.dumps(payload(offer, cents, delivered, target)).encode()
+    def notify(self, offer, cents, delivered, target, restock=False):
+        body = json.dumps(payload(offer, cents, delivered, target, restock)).encode()
         status = self._send("POST", "", body)
         if not 200 <= status < 300:
             raise RuntimeError(

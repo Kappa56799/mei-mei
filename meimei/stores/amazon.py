@@ -22,6 +22,7 @@ _AMOUNTS = {
     Retailer.AMAZON_DE: re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s*€"),
     Retailer.AMAZON_ES: re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s*€"),
     Retailer.AMAZON_FR: re.compile(r"(\d{1,3}(?:[ .]\d{3})+|\d+),(\d{2})\s*€"),
+    Retailer.AMAZON_IT: re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s*€"),
     Retailer.AMAZON_UK: re.compile(r"£\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})"),
 }
 _UNAVAILABLE = re.compile(
@@ -29,17 +30,18 @@ _UNAVAILABLE = re.compile(
     r"|nicht auf lager|(?:derzeit|momentan|zurzeit|vorübergehend) nicht (?:verfügbar|lieferbar)"
     r"|nicht mehr verfügbar|ausverkauft|no disponible por el momento"
     r"|temporalmente no disponible|agotado|actuellement indisponible"
-    r"|temporairement indisponible|(?:en )?rupture de stock)\b",
+    r"|temporairement indisponible|(?:en )?rupture de stock"
+    r"|(?:attualmente|temporaneamente) non disponibile|esaurito)\b",
     re.I,
 )
 _NOT_A_COMPONENT = re.compile(
     r"\b(?:motherboard|mainboard|desktop pc|gaming pc|gaming-pc|bundle|water block|waterblock"
     r"|kühlblock|wasserk\S{0,2}hler|backplate|gaming computer|gaming desktop|prebuilt"
-    r"|fertig-pc|komplett-pc|mini-pc)\b",
+    r"|fertig-pc|komplett-pc|mini-pc|scheda madre|pc da gaming)\b",
     re.I,
 )
 _RAM_WORD = re.compile(
-    r"\b(?:ram|sodimm|dimm|memory|arbeitsspeicher|speichermodul|speicherkit)\b", re.I
+    r"\b(?:ram|sodimm|dimm|memory|memoria|arbeitsspeicher|speichermodul|speicherkit)\b", re.I
 )
 
 
@@ -103,3 +105,42 @@ def parse_page(html, retailer: Retailer, category: Category):
     if not recognised and "s-no-results" not in html:
         raise ValueError("Amazon search results unavailable (blocked or storefront layout changed)")
     return offers
+
+
+_PRODUCT_TITLE = re.compile(
+    r"""<span\b[^>]*\bid\s*=\s*["']productTitle["'][^>]*>(.*?)</span\s*>""", re.I | re.S
+)
+_CORE_PRICE = re.compile(
+    r"""\bid\s*=\s*["'](?:corePrice_feature_div|corePriceDisplay_desktop_feature_div)["']""", re.I
+)
+_OUT_OF_STOCK = re.compile(r"""\bid\s*=\s*["']outOfStock["']""", re.I)
+_ADD_TO_BASKET = re.compile(r"""\bid\s*=\s*["']add-to-cart-button["']""", re.I)
+
+
+def parse_product(html, retailer: Retailer, category: Category, asin):
+    """One product page. Its price is only read when it can be added to the basket."""
+    heading = _PRODUCT_TITLE.search(html)
+    if not heading:
+        raise ValueError("Amazon product page unavailable (blocked or layout changed)")
+    title = plain_text(heading[1])
+    unavailable = bool(_OUT_OF_STOCK.search(html)) or not _ADD_TO_BASKET.search(html)
+    price = None
+    if not unavailable:
+        # The price block comes first; later prices on the page belong to other products.
+        for block in _CORE_PRICE.finditer(html):
+            if price := _price(html[block.end() : block.end() + 8000], retailer):
+                break
+    if unavailable:
+        stock = Availability.UNAVAILABLE
+    else:
+        stock = Availability.IN_STOCK if price is not None else Availability.UNKNOWN
+    return Offer(
+        id=asin,
+        title=title,
+        url=f"{retailer.base}/dp/{asin}",
+        price=price,
+        stock=stock,
+        retailer=retailer,
+        ram_gb=category.ram_capacity(title),
+        cpu_model=category.cpu_model(title),
+    )

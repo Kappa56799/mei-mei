@@ -6,10 +6,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from ..models import Availability, Category, Retailer
 from ..stores import fx
-from ..stores.fetch import fetch
+from ..stores.fetch import fetch, is_watched
 from . import fakes, state
 from .files import locked, read_json, save_json, save_text, state_dir
-from .ranking import BestListings, record, scan_report
+from .ranking import BestListings, observe, record, scan_report
 from .targets import Thresholds
 
 
@@ -75,25 +75,32 @@ def check(pages, poster):
         blocked_path = directory / f"discord-{channel}.blocked.json"
         blocked_urls, _ = fakes.read(blocked_path)
         best = BestListings(thresholds, blocked_urls)
+
+        def deliver(key, observation, offer, target, restock=False):
+            nonlocal sent, notification_error
+
+            def notify(priced):
+                if notification_error:
+                    raise RuntimeError("Discord delivery paused until the next check")
+                poster.notify(offer, priced.cents, priced.delivered, target, restock)
+
+            try:
+                changed = record(active, key, observation, notify)
+            except Exception as error:
+                notification_error = notification_error or error
+                return
+            if changed is not None:
+                save_json(alert_path, sorted(active))
+                sent += changed
+
         for category, _, catalog in catalogs:
             for offer in catalog.offers:
                 target = thresholds.target(category, offer)
                 observation = best.consider(category, offer, target, rate)
-
-                def notify(priced, offer=offer, target=target, paused=notification_error):
-                    if paused:
-                        raise RuntimeError("Discord delivery paused until the next check")
-                    poster.notify(offer, priced.cents, priced.delivered, target)
-
-                key = f"{category.label}:{offer.history_key}"
-                try:
-                    changed = record(active, key, observation, notify)
-                except Exception as error:
-                    notification_error = notification_error or error
-                    continue
-                if changed is not None:
-                    save_json(alert_path, sorted(active))
-                    sent += changed
+                deliver(f"{category.label}:{offer.history_key}", observation, offer, target)
+                if is_watched(category, offer) and offer.url not in blocked_urls:
+                    key = f"Back in stock:{category.label}:{offer.history_key}"
+                    deliver(key, observe(offer, rate), offer, target, restock=True)
 
         amazon_failed = sorted(
             (pair for pair in failed if pair[1].is_amazon),
