@@ -55,7 +55,7 @@ The bot keeps one **Price Dashboard** message in your channel and edits it after
 
 | Section | What's in it |
 |---|---|
-| 📦 Amazon | RAM and CPU listings from Ireland, Germany, Spain, France and the UK |
+| 📦 Amazon | RAM and CPU listings from Ireland, Germany, Spain, France, Italy and the UK |
 | 🏬 Other stores | RAM and CPU listings from every other store |
 | 🎮 GPU | RX 9070 XT and RTX 5080, Amazon next to other stores |
 | 🧠 CPU | Ryzen 7 9850X3D and 9800X3D, Amazon next to other stores |
@@ -72,6 +72,8 @@ If an Amazon check fails, the dashboard says so, and may show an earlier price w
 ### Alerts
 
 When an in-stock listing is below your target, the bot posts a card with the price, the store and how far under target it is.
+
+Some listings are also watched directly, and get a **🔔 back in stock** card at any price whenever they return. They're listed in `WATCHED` in `meimei/stores/fetch.py`. Right now that's the [XFX Swift RX 9070 XT White](https://www.amazon.ie/dp/B0GVFW17D8) on Amazon IE.
 
 - **Open listing** takes you to the product.
 - **Fake** hides that listing from alerts, `/deals` and the dashboard from the next scan, then deletes the announcement after that scan updates. Press **Undo** on the same card before the next scan to keep the announcement and restore the listing.
@@ -136,7 +138,7 @@ Where the delivery cost to Ireland is known, it's included in the price. Otherwi
 | Paradigit | Yes, €9.95 | [Shipping policy](https://www.paradigit.ie/customer-service/order-delivery/shipping-methods/) |
 | MemoryC | Yes, as shown on the listing | [Irish catalog](https://www.memoryc.ie/computer-memory/ddr5/c-251?fc=IE) |
 | Elara | Yes, €5.95 under €250 and free over (unknown at exactly €250) | [Delivery policy](https://www.elara.ie/delivery.aspx) |
-| Amazon IE, DE, ES, FR, UK | No | [Amazon UK import charges](https://digprjsurvey.amazon.co.uk/csad/help/node/G8VRJ7Y8Z3T5WPV3) |
+| Amazon IE, DE, ES, FR, IT, UK | No | [Amazon UK import charges](https://digprjsurvey.amazon.co.uk/csad/help/node/G8VRJ7Y8Z3T5WPV3) |
 | Caseking | No | [Delivery costs](https://www.caseking.de/en/cp/shipping_costs/cp_000014.html) |
 | Overclockers UK | No | [Delivery to Ireland](https://help.overclockers.co.uk/hc/en-gb/articles/25405437428125-Do-you-deliver-to-Ireland) |
 | Scan UK | No | [Delivery to Europe](https://www.scan.co.uk/help/orders/delivery/delivery-europe) |

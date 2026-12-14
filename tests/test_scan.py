@@ -1,6 +1,7 @@
 """Ranking, alert decisions and saved price history."""
 
 import json
+from dataclasses import replace
 import os
 import unittest
 from pathlib import Path
@@ -205,10 +206,11 @@ class FakePoster:
 
     def __init__(self):
         self.sent = []
+        self.restocks = []
         self.deleted = []
 
-    def notify(self, offer, cents, delivered, target):
-        self.sent.append((offer.url, cents, target))
+    def notify(self, offer, cents, delivered, target, restock=False):
+        (self.restocks if restock else self.sent).append((offer.url, cents, target))
 
     def delete_message(self, message_id):
         self.deleted.append(message_id)
@@ -239,6 +241,37 @@ class ScanTests(unittest.TestCase):
             self.assertEqual(json.loads((saved / "discord-1.json").read_text()), ["RX 9070 XT:1"])
             self.assertEqual(state.load(saved / "prices.json")[GPU].history["1"]["low"], 70_995)
         self.assertEqual(poster.sent, [(gpu.url, 70_995, 85_000)])
+
+    def test_watched_products_alert_each_time_they_come_back_in_stock(self):
+        xfx = offer(
+            Retailer.AMAZON_IE,
+            109_900,
+            id="B0GVFW17D8",
+            title="XFX Swift AMD Radeon RX 9070XT White",
+            url="https://www.amazon.ie/dp/B0GVFW17D8",
+        )
+        stock = []
+
+        def stores(pages):
+            listing = replace(xfx, stock=stock[-1])
+            if listing.stock is Availability.UNAVAILABLE:
+                listing.price = None
+            yield GPU, Retailer.AMAZON_IE, Catalog([listing])
+
+        poster = FakePoster()
+        with TemporaryDirectory() as directory:
+            environment = {"XDG_STATE_HOME": directory, "XDG_CONFIG_HOME": directory}
+            with (
+                patch.dict(os.environ, environment),
+                patch.object(scanner, "fetch_all", stores),
+                patch.object(scanner.fx, "fetch", side_effect=OSError("offline")),
+            ):
+                for available in (False, True, True, False, True):
+                    stock.append(Availability.IN_STOCK if available else Availability.UNAVAILABLE)
+                    scanner.check(3, poster)
+        # Above the €850 target, so only the back-in-stock alert, once per restock.
+        self.assertEqual(poster.sent, [])
+        self.assertEqual(poster.restocks, [(xfx.url, 109_900, 85_000)] * 2)
 
     def test_fake_alert_is_deleted_after_the_next_scan_updates(self):
         gpu = offer(Retailer.PARADIGIT, 70_000, title="Radeon RX 9070 XT")

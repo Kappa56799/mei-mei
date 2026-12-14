@@ -15,6 +15,15 @@ USER_AGENT = "ram-gpu-watch/0.1"
 AMAZON_SEARCH_DELAY = 2
 # Results pages read for each Amazon RAM and GPU search.
 AMAZON_RESULT_PAGES = 3
+# Product pages read on every scan as well as the searches. They also get an
+# alert whenever they come back in stock, at any price.
+WATCHED = {
+    Category.GPU: ((Retailer.AMAZON_IE, "B0GVFW17D8"),),  # XFX Swift RX 9070 XT White
+}
+
+
+def is_watched(category, offer):
+    return (offer.retailer, offer.id) in WATCHED.get(category, ())
 
 
 @dataclass
@@ -100,11 +109,15 @@ def page_url(retailer: Retailer, category: Category, page):
 
 
 def download(retailer, category, page):
+    return _get(retailer, page_url(retailer, category, page))
+
+
+def _get(retailer, url):
     headers = {"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "gzip"}
     if retailer is Retailer.AMAZON_UK:
         # Amazon UK shows euro prices to Irish visitors unless GBP is requested.
         headers["Cookie"] = "i18n-prefs=GBP"
-    request = urllib.request.Request(page_url(retailer, category, page), headers=headers)
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=12) as response:
         body = response.read()
         if response.headers.get("Content-Encoding") == "gzip":
@@ -128,7 +141,10 @@ def page_count(retailer, category, pages):
 
 
 def _fetch_amazon(retailer, category):
-    """Runs every Amazon search. A blocked or empty page skips the rest of its search."""
+    """Runs every Amazon search, then reads watched products.
+
+    A blocked or empty page skips the rest of its search.
+    """
     offers = {}
     errors = []
     read = 0
@@ -150,6 +166,18 @@ def _fetch_amazon(retailer, category):
             skipped = search
         for offer in found:
             offers.setdefault(offer.id, offer)
+    for watched_at, asin in WATCHED.get(category, ()):
+        if watched_at is not retailer:
+            continue
+        time.sleep(AMAZON_SEARCH_DELAY)
+        try:
+            body = _get(retailer, f"{retailer.base}/dp/{asin}")
+            offer = amazon.parse_product(body, retailer, category, asin)
+        except (OSError, HTTPException, ValueError, EOFError) as error:
+            errors.append(f"product {asin}: {error}")
+            continue
+        read += 1
+        offers[asin] = offer  # the product page is more exact than a search result
     if not read:
         raise RuntimeError(errors[0])
     warning = None

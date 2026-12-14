@@ -397,7 +397,11 @@ class AmazonFetchTests(unittest.TestCase):
                 raise body
             return body
 
-        with patch.object(fetch, "download", download), patch.object(fetch.time, "sleep"):
+        with (
+            patch.object(fetch, "download", download),
+            patch.object(fetch.time, "sleep"),
+            patch.object(fetch, "WATCHED", {}),
+        ):
             catalog = fetch.fetch(Retailer.AMAZON_IE, category, 3)
         return catalog, requested
 
@@ -430,6 +434,61 @@ class AmazonFetchTests(unittest.TestCase):
         blocked = ValueError("Amazon search results unavailable")
         with self.assertRaisesRegex(RuntimeError, "catalog page 1"):
             self.fetch({1: blocked})
+
+
+def product_page(title, price=None):
+    buy = (
+        '<div id="corePrice_feature_div"><span class="a-price">'
+        f'<span class="a-offscreen">{price}</span></span></div>'
+        '<input id="add-to-cart-button">'
+        if price
+        else '<div id="outOfStock">Currently unavailable.</div>'
+    )
+    carousel = '<span class="a-price"><span class="a-offscreen">€559.99</span></span>'
+    return f'<span id="productTitle"> {title} </span>{buy}{carousel}'
+
+
+class AmazonProductTests(unittest.TestCase):
+    TITLE = "XFX Swift AMD Radeon RX 9070XT White Triple Fan Gaming Edition with 16GB GDDR6"
+
+    def test_out_of_stock_products_have_no_price(self):
+        page = product_page(self.TITLE)
+        offer = amazon.parse_product(page, Retailer.AMAZON_IE, GPU, "B0GVFW17D8")
+        self.assertEqual((offer.price, offer.stock), (None, Availability.UNAVAILABLE))
+        self.assertEqual(offer.url, "https://www.amazon.ie/dp/B0GVFW17D8")
+
+    def test_in_stock_products_use_the_buy_box_price(self):
+        page = product_page(self.TITLE, "€1,099.00")
+        offer = amazon.parse_product(page, Retailer.AMAZON_IE, GPU, "B0GVFW17D8")
+        self.assertEqual((offer.price, offer.stock), (109_900, Availability.IN_STOCK))
+        page = product_page(self.TITLE, "1.049,99\xa0€")
+        offer = amazon.parse_product(page, Retailer.AMAZON_IT, GPU, "B0GVFW17D8")
+        self.assertEqual(offer.price, 104_999)
+
+    def test_a_blocked_product_page_is_an_error(self):
+        with self.assertRaises(ValueError):
+            amazon.parse_product("<html>bm-verify</html>", Retailer.AMAZON_IE, GPU, "B0GVFW17D8")
+
+    def test_watched_products_are_read_after_the_searches(self):
+        search = amazon_gpu("B0GVFW17D8", "XFX Swift Radeon RX 9070 XT")
+        urls = []
+
+        def get(retailer, url):
+            urls.append(url)
+            return product_page(self.TITLE)
+
+        with (
+            patch.object(fetch, "download", lambda *args: search),
+            patch.object(fetch, "_get", get),
+            patch.object(fetch.time, "sleep"),
+        ):
+            catalog = fetch.fetch(Retailer.AMAZON_IE, GPU, 3)
+            fetch.fetch(Retailer.AMAZON_DE, GPU, 3)  # only watched at Amazon IE
+        (offer,) = catalog.offers
+        self.assertEqual(urls, ["https://www.amazon.ie/dp/B0GVFW17D8"])
+        self.assertEqual((offer.title, offer.stock), (self.TITLE, Availability.UNAVAILABLE))
+        self.assertTrue(fetch.is_watched(GPU, offer))
+        self.assertFalse(fetch.is_watched(Category.RTX_5080, offer))
 
 
 if __name__ == "__main__":
