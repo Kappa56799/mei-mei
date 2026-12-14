@@ -24,9 +24,29 @@ class DashboardTests(unittest.TestCase):
     def test_amazon_and_other_stores_are_separate(self):
         text = dashboard.dashboard_embed(REPORT).description
         amazon, rest = text.split("### 🏬 Other stores")
-        other, gpu = rest.split("### 🎮 GPU · RX 9070 XT")
+        other, gpu = rest.split("### 🎮 GPU")
         self.assertNotIn("example.com/gpu", amazon + other)
-        self.assertIn("**Other stores**  **€850** [Paradigit](https://example.com/gpu) ✅", gpu)
+        self.assertIn(
+            "**RX 9070 XT**  ·  Other stores **€850** [Paradigit](https://example.com/gpu) ✅", gpu
+        )
+
+    def test_each_gpu_has_its_own_row_and_target(self):
+        report = json.loads(json.dumps(REPORT))
+        report["targets"]["rtx_5080_under_eur"] = 1300
+        report["amazon_best"].append(
+            {
+                "watch": "RTX 5080",
+                "title": "Gigabyte GeForce RTX 5080 Windforce",
+                "url": "https://example.com/5080",
+                "retailer": "Amazon DE",
+                "cents": 119_900,
+                "delivered": False,
+                "estimated": False,
+            }
+        )
+        text = dashboard.dashboard_embed(report).description
+        self.assertIn("**RTX 5080**  ·  Amazon **€1,199** [DE](https://example.com/5080) ✅", text)
+        self.assertIn("RTX 5080 under €1300", dashboard.scan_status(report)[1])
 
     def test_ram_tiers_share_a_line_per_size(self):
         def deal(watch, cents, retailer):
@@ -60,7 +80,7 @@ class DashboardTests(unittest.TestCase):
         _, targets = dashboard.scan_status(REPORT)
         self.assertEqual(
             targets,
-            "RX 9070 XT under €850, Ryzen 7 9850X3D under €350, "
+            "RX 9070 XT under €850, RTX 5080 under €1300, Ryzen 7 9850X3D under €350, "
             "Ryzen 7 9800X3D under €300, 16 GB DDR5 under €150, 32 GB DDR5 under €300",
         )
 
@@ -169,6 +189,9 @@ class AlertCardTests(unittest.TestCase):
         message = cards.payload(offer, 23499, False, 30000)
         card = message["embeds"][0]
         self.assertEqual(card["title"], "🎮 RX 9070 XT · ≈€234.99")
+        offer.title = "Gigabyte GeForce RTX 5080 Gaming OC"
+        rtx = cards.payload(offer, 119_900, False, 130_000)["embeds"][0]
+        self.assertTrue(rtx["title"].startswith("🎮 RTX 5080 · "))
         self.assertEqual(card["url"], offer.url)
         self.assertIn("**Amazon UK** · check delivery at checkout", card["description"])
         self.assertTrue(card["description"].endswith("€65.01 under your €300.00 target"))

@@ -5,11 +5,15 @@ import discord
 from ..scan.files import read_json
 
 
+_GPU_TARGETS = (("RX 9070 XT", "gpu_under_eur"), ("RTX 5080", "rtx_5080_under_eur"))
+
+
 def scan_status(report):
     targets = report["targets"]
     limits = []
-    if targets.get("gpu_under_eur"):
-        limits.append(f"RX 9070 XT under €{targets['gpu_under_eur']}")
+    for card, key in _GPU_TARGETS:
+        if targets.get(key):
+            limits.append(f"{card} under €{targets[key]}")
     limits.extend(
         f"Ryzen 7 {model} under €{target}"
         for model, target in targets.get("cpu_under_eur", {}).items()
@@ -119,34 +123,35 @@ def _best(report, key, watch):
     return next((deal for deal in report[key] if deal["watch"] == watch), None)
 
 
-def gpu_section(report):
-    """The RX 9070 XT from Amazon and from other stores, side by side."""
-    lines = ["### 🎮 GPU · RX 9070 XT"]
-    for label, key in _STORE_GROUPS:
-        if deal := _best(report, key, "RX 9070 XT"):
-            lines.append(f"**{label}**  {price_text(deal, report['targets'].get('gpu_under_eur'))}")
-    if len(lines) == 1:
-        lines.append("Nothing in stock found.")
-    return "\n".join(lines)
-
-
-def cpu_section(report):
-    """The two Ryzen 7 X3D targets from Amazon and other stores."""
-    lines = ["### 🧠 CPU"]
-    targets = report["targets"].get("cpu_under_eur", {})
-    for model, target in targets.items():
-        watch = f"Ryzen 7 {model}"
-        line = f"**{watch}**"
+def model_section(heading, report, watches):
+    """One row per (watch, target), with the cheapest at Amazon and at other stores."""
+    lines = [heading]
+    for watch, target in watches:
         prices = [
             f"{label} {price_text(deal, target)}"
             for label, key in _STORE_GROUPS
             if (deal := _best(report, key, watch))
         ]
         if prices:
-            lines.append("  ·  ".join([line, *prices]))
+            lines.append("  ·  ".join([f"**{watch}**", *prices]))
     if len(lines) == 1:
         lines.append("Nothing in stock found.")
     return "\n".join(lines)
+
+
+def gpu_section(report):
+    targets = report["targets"]
+    return model_section(
+        "### 🎮 GPU", report, [(card, targets.get(key)) for card, key in _GPU_TARGETS]
+    )
+
+
+def cpu_section(report):
+    """The two Ryzen 7 X3D targets."""
+    targets = report["targets"].get("cpu_under_eur", {})
+    return model_section(
+        "### 🧠 CPU", report, [(f"Ryzen 7 {model}", target) for model, target in targets.items()]
+    )
 
 
 def dashboard_embed(report):

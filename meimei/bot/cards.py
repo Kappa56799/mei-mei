@@ -5,7 +5,7 @@ import time
 import urllib.error
 import urllib.request
 
-from ..models import RamTier
+from ..models import Category, RamTier, gpu_category
 
 _USER_AGENT = "DiscordBot (https://github.com/discord/discord-api-docs, ram-gpu-watch/0.1)"
 _RATE_LIMITED = "Discord rate limit reached. Remaining alerts will retry on the next check"
@@ -37,6 +37,8 @@ def payload(offer, cents, delivered, target):
         name, color = f"🟢 {offer.ram_gb} GB Good RAM", 0x2ECC71
     elif tier is RamTier.MID:
         name, color = f"🟡 {offer.ram_gb} GB Mid RAM", 0xF1C40F
+    elif gpu_category(offer.title) is Category.RTX_5080:
+        name, color = "🎮 RTX 5080", 0x76B900
     else:
         name, color = "🎮 RX 9070 XT", 0x3273D5
     title = " ".join(offer.title.split())[:120]

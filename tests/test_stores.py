@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from meimei.models import Availability, Category, RamTier, Retailer
+from meimei.models import Availability, Category, RamTier, Retailer, gpu_category
 from meimei.stores import amazon, fetch, fx, paradigit, retailers
 from meimei.stores.fetch import page_url
 
@@ -55,6 +55,20 @@ class ModelTests(unittest.TestCase):
         for tier, titles in expected.items():
             for title in titles:
                 self.assertEqual(RamTier.from_title(title), tier, title)
+
+    def test_gpu_titles_belong_to_one_card(self):
+        rtx = Category.RTX_5080
+        for title in ("MSI GeForce RTX 5080 16G Ventus 3X OC", "ASUS TUF RTX5080 16GB"):
+            self.assertTrue(rtx.matches(title), title)
+            self.assertFalse(GPU.matches(title), title)
+            self.assertIs(gpu_category(title), rtx)
+        for title in (
+            "MSI GeForce RTX 5070 Ti 16G",
+            "ASUS ROG Strix G18 Gaming Laptop, RTX 5080, 32GB",
+            "Radeon RX 9070 XT 16G",
+        ):
+            self.assertFalse(rtx.matches(title), title)
+        self.assertIs(gpu_category("Sapphire Pulse Radeon RX 9070 XT"), GPU)
 
     def test_kits_written_without_gb_have_a_size(self):
         title = "Silicon power Xpower Zenith RGB Black (2x16) 6000MT/s SP032GXLWU60FFDF"

@@ -101,7 +101,7 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(best.amazon[(8, RamTier.GOOD)][0]["cents"], 12_000)
         self.assertEqual(
             best.watch_labels(),
-            ["RX 9070 XT", "Ryzen 7 9850X3D", "Ryzen 7 9800X3D"]
+            ["RX 9070 XT", "RTX 5080", "Ryzen 7 9850X3D", "Ryzen 7 9800X3D"]
             + [f"{size} GB DDR5 · {tier}" for size in (8, 16, 32, 64) for tier in ("Good", "Mid")],
         )
 
@@ -165,6 +165,11 @@ class AlertTests(unittest.TestCase):
     def test_config_with_an_old_ps5_target_loads_and_typos_are_rejected(self):
         config = Thresholds.from_json({"gpu_under_eur": 800, "ps5_pro_under_eur": 750})
         self.assertEqual(config.gpu_under_eur, 800)
+        self.assertEqual(config.rtx_5080_under_eur, 1300)
+        rtx = offer(Retailer.PARADIGIT, 120_000, title="MSI GeForce RTX 5080 Ventus 3X")
+        self.assertEqual(config.target(Category.RTX_5080, rtx), 130_000)
+        off = Thresholds.from_json({"rtx_5080_under_eur": None})
+        self.assertIsNone(off.target(Category.RTX_5080, rtx))
         self.assertNotIn("ps5_pro_under_eur", config.to_json())
         for bad in ({"gpu_under": 800}, {"gpu_under_eur": "800"}, {"ram_under_eur": {"16": -1}}):
             with self.assertRaises(ValueError):
