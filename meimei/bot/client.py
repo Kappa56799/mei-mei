@@ -12,14 +12,17 @@ from discord import app_commands
 
 from ..scan import scanner
 from ..scan.files import locked, read_json, save_json, state_dir
+from ..scan import settings
 from ..scan.targets import Thresholds
 from .buttons import handle_button
 from .dashboard import dashboard_embed, scan_reply
+from .menu import handle_menu, menu_text, menu_view
 
 COMMANDS = {
     "status": "Show the last price scan and alert targets",
     "deals": "Show the best qualifying listings from the last scan",
     "current-best": "Show the cheapest in-stock prices at Amazon and at other stores",
+    "scan-settings": "Choose which stores and parts are scanned",
 }
 
 
@@ -81,6 +84,7 @@ async def watch_panels(client, scan, path):
 def create_client(token, channel_id):
     path = state_dir() / f"discord-{channel_id}.scan.json"
     blocked_path = state_dir() / f"discord-{channel_id}.blocked.json"
+    settings_path = settings.path_for(channel_id)
 
     class PriceWatchClient(discord.Client):
         async def setup_hook(self):
@@ -123,6 +127,19 @@ def create_client(token, channel_id):
             async def current_best(interaction: discord.Interaction):
                 await reply(interaction, "current-best")
 
+            @tree.command(name="scan-settings", description=COMMANDS["scan-settings"], guild=guild)
+            async def scan_settings(interaction: discord.Interaction):
+                if interaction.channel_id != channel_id:
+                    await reply(interaction, "scan-settings")
+                    return
+                try:
+                    off = settings.read(settings_path)
+                except (OSError, ValueError):
+                    off = (set(), set())
+                await interaction.response.send_message(
+                    menu_text(*off), view=menu_view(*off), ephemeral=True
+                )
+
             # Upsert the watcher commands without overwriting the app's other commands.
             endpoint = (
                 f"https://discord.com/api/v10/applications/{self.application_id}"
@@ -145,10 +162,12 @@ def create_client(token, channel_id):
 
         async def on_interaction(self, interaction):
             await handle_button(interaction, channel_id, blocked_path)
+            await handle_menu(interaction, channel_id, settings_path)
 
         async def on_ready(self):
             print(
-                "Discord Gateway connected. /status, /deals and /current-best are ready.",
+                "Discord Gateway connected. /status, /deals, /current-best and /scan-settings"
+                " are ready.",
                 flush=True,
             )
 
