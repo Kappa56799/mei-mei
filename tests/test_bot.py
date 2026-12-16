@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock
 
 import discord
 
-from meimei.bot import buttons, cards, client, dashboard
-from meimei.models import Availability, Offer, Retailer
-from meimei.scan import fakes
+from meimei.bot import buttons, cards, client, dashboard, menu
+from meimei.models import Availability, Category, Offer, Retailer
+from meimei.scan import fakes, settings
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scan_report.json"
 REPORT = json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -263,6 +263,40 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         created = client.create_client("token", 1)
         self.assertEqual(created.intents, discord.Intents.none())
         await created.close()
+
+
+class ScanSettingsMenuTests(unittest.IsolatedAsyncioTestCase):
+    def interaction(self, menu_id, values, channel_id=1):
+        return SimpleNamespace(
+            type=discord.InteractionType.component,
+            data={"custom_id": menu_id, "values": values},
+            channel_id=channel_id,
+            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        )
+
+    async def test_unticking_a_store_turns_it_off(self):
+        ticked = [retailer.key for retailer in Retailer if retailer is not Retailer.SCAN]
+        interaction = self.interaction(menu.STORES, ticked)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            await menu.handle_menu(interaction, 1, path)
+            self.assertEqual(settings.read(path), ({Retailer.SCAN}, set()))
+            await menu.handle_menu(self.interaction(menu.PARTS, ["RAM", "GPU", "CPU"]), 1, path)
+            self.assertEqual(settings.read(path), ({Retailer.SCAN}, {Category.RTX_5080}))
+            await menu.handle_menu(self.interaction(menu.STORES, ticked, channel_id=2), 1, path)
+        edited = interaction.response.edit_message.await_args.kwargs
+        self.assertIn("Not scanning: Scan UK", edited["content"])
+        stores = edited["view"].children[0]
+        self.assertEqual(
+            [o.default for o in stores.options], [r is not Retailer.SCAN for r in Retailer]
+        )
+
+    def test_the_dashboard_says_what_is_paused(self):
+        report = {**REPORT, "paused": ["Scan UK", "RTX 5080"]}
+        self.assertIn(
+            "⏸️ Not scanning: Scan UK, RTX 5080", dashboard.dashboard_embed(report).description
+        )
+        self.assertNotIn("Not scanning", dashboard.dashboard_embed(REPORT).description)
 
 
 if __name__ == "__main__":

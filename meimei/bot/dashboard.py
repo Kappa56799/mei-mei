@@ -176,6 +176,8 @@ def dashboard_embed(report):
         notes[0] += f" · ⚠️ {report['failed']} checks failed, {report['partial']} partial"
     else:
         notes[0] += " · all stores OK"
+    if report.get("paused"):
+        notes.append("⏸️ Not scanning: " + ", ".join(report["paused"]))
     if report["amazon_failed"]:
         notes.append("Amazon checks that failed: " + ", ".join(report["amazon_failed"]))
     if report["amazon_uk_rate_missing"]:

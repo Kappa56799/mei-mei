@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from ..models import Availability, Category, Retailer
 from ..stores import fx
 from ..stores.fetch import fetch, is_watched
-from . import fakes, state
+from . import fakes, settings, state
 from .files import locked, read_json, save_json, save_text, state_dir
 from .ranking import BestListings, observe, record, scan_report
 from .targets import Thresholds
@@ -17,12 +17,14 @@ def log(message):
     print(message, file=sys.stderr, flush=True)
 
 
-def fetch_all(pages):
-    """Reads every store at once. Yields (category, retailer, catalog or error)."""
+def fetch_all(pages, off_stores=frozenset(), off_parts=frozenset()):
+    """Reads every store that's turned on at once. Yields (category, retailer, catalog or error)."""
 
     def store(retailer):
         results = []
         for category in Category:
+            if category in off_parts:
+                continue
             try:
                 results.append((category, retailer, fetch(retailer, category, pages)))
             except Exception as error:  # one broken store must not stop the scan
@@ -30,7 +32,10 @@ def fetch_all(pages):
         return results
 
     with ThreadPoolExecutor(max_workers=len(Retailer)) as pool:
-        for future in as_completed([pool.submit(store, retailer) for retailer in Retailer]):
+        stores = [
+            pool.submit(store, retailer) for retailer in Retailer if retailer not in off_stores
+        ]
+        for future in as_completed(stores):
             yield from future.result()
 
 
@@ -59,9 +64,15 @@ def check(pages, poster):
             except OSError as error:
                 log(f"Could not save ECB rate: {error}")
 
+        try:
+            off_stores, off_parts = settings.read(settings.path_for(channel))
+        except (OSError, ValueError) as error:
+            log(f"Could not read scan settings, so scanning everything: {error}")
+            off_stores, off_parts = set(), set()
+
         catalogs = []
         failed = []
-        for category, retailer, result in fetch_all(pages):
+        for category, retailer, result in fetch_all(pages, off_stores, off_parts):
             if isinstance(result, Exception):
                 failed.append((category, retailer))
                 log(f"{retailer.label} {category.label}: {result}")
@@ -117,6 +128,7 @@ def check(pages, poster):
             failed=len(failed),
             sent=sent,
             notification_failed=notification_error is not None,
+            paused=settings.paused_labels(off_stores, off_parts),
             amazon_failed=[
                 f"{retailer.label} {category.label}" for category, retailer in amazon_failed
             ],
@@ -134,7 +146,7 @@ def check(pages, poster):
             save_json(directory / f"discord-{channel}.scan.json", report)
         except OSError as error:
             log(f"Could not save Discord scan summary: {error}")
-        if not catalogs:
+        if failed and not catalogs:
             raise RuntimeError("none of the stores could be refreshed")
         try:
             state.update(

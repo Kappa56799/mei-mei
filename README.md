@@ -89,6 +89,9 @@ Replies are only visible to you, and the commands work in the alerts channel.
 | `/current-best` | The dashboard |
 | `/deals` | The cheapest listing under each of your targets |
 | `/status` | When the last scan ran, whether it worked, and your targets |
+| `/scan-settings` | A menu to turn stores and parts (RAM, each GPU, CPUs) on or off |
+
+`/scan-settings` changes take effect from the next scan. A store that's turned off isn't contacted at all, which helps if a site starts blocking you. The dashboard lists anything that's turned off. Anyone who can use the bot's commands can change these settings. To limit that, go to **Server Settings → Integrations** in Discord and restrict the command to certain roles or members.
 
 ## RAM tiers
 

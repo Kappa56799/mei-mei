@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from meimei.models import Availability, Category, Offer, RamTier, Retailer
-from meimei.scan import fakes, ranking, scanner, state
+from meimei.scan import fakes, ranking, scanner, settings, state
 from meimei.scan.targets import Thresholds
 from meimei.stores import fx
 from meimei.stores.fetch import Catalog
@@ -220,7 +220,7 @@ class ScanTests(unittest.TestCase):
     def test_a_scan_alerts_once_and_saves_its_results(self):
         gpu = offer(Retailer.PARADIGIT, 70_000, title="Radeon RX 9070 XT")
 
-        def stores(pages):
+        def stores(pages, *_):
             yield GPU, Retailer.PARADIGIT, Catalog([gpu])
             yield GPU, Retailer.AMAZON_IE, RuntimeError("blocked")
 
@@ -252,7 +252,7 @@ class ScanTests(unittest.TestCase):
         )
         stock = []
 
-        def stores(pages):
+        def stores(pages, *_):
             listing = replace(xfx, stock=stock[-1])
             if listing.stock is Availability.UNAVAILABLE:
                 listing.price = None
@@ -276,7 +276,7 @@ class ScanTests(unittest.TestCase):
     def test_fake_alert_is_deleted_after_the_next_scan_updates(self):
         gpu = offer(Retailer.PARADIGIT, 70_000, title="Radeon RX 9070 XT")
 
-        def stores(pages):
+        def stores(pages, *_):
             yield GPU, Retailer.PARADIGIT, Catalog([gpu])
 
         poster = FakePoster()
@@ -304,7 +304,7 @@ class ScanTests(unittest.TestCase):
                 blocked_path = Path(directory) / "ram-gpu-watch" / "discord-1.blocked.json"
                 marked = False
 
-                def stores(pages):
+                def stores(pages, *_):
                     nonlocal marked
                     if not marked:
                         fakes.set_fake(blocked_path, gpu.url, 123, True)
@@ -390,6 +390,47 @@ class StateTests(unittest.TestCase):
         self.assertEqual(ram.history["k"]["low"], 1)
         self.assertEqual(gpu.history["g"]["low"], 7)
         self.assertEqual(snapshots[CPU].offers, [])
+
+
+class ScanSettingsTests(unittest.TestCase):
+    def test_settings_are_saved_and_unknown_names_ignored(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            self.assertEqual(settings.read(path), (set(), set()))
+            settings.save(path, {Retailer.SCAN}, {Category.RTX_5080})
+            self.assertEqual(settings.read(path), ({Retailer.SCAN}, {Category.RTX_5080}))
+            path.write_text(json.dumps({"off_stores": ["CexIe", "Scan"], "off_parts": ["PS5"]}))
+            self.assertEqual(settings.read(path), ({Retailer.SCAN}, set()))
+        self.assertEqual(
+            settings.paused_labels({Retailer.SCAN}, {Category.RTX_5080}), ["Scan UK", "RTX 5080"]
+        )
+
+    def test_stores_and_parts_that_are_off_are_never_fetched(self):
+        calls = []
+
+        def fetch(retailer, category, pages):
+            calls.append((retailer, category))
+            return Catalog([])
+
+        with patch.object(scanner, "fetch", fetch):
+            list(scanner.fetch_all(3, {Retailer.SCAN}, {Category.CPU}))
+        self.assertNotIn(Retailer.SCAN, {retailer for retailer, _ in calls})
+        self.assertNotIn(Category.CPU, {category for _, category in calls})
+        self.assertEqual(len(calls), (len(Retailer) - 1) * (len(Category) - 1))
+
+    def test_a_scan_with_everything_off_reports_it_without_failing(self):
+        with TemporaryDirectory() as directory:
+            environment = {"XDG_STATE_HOME": directory, "XDG_CONFIG_HOME": directory}
+            with (
+                patch.dict(os.environ, environment),
+                patch.object(scanner.fx, "fetch", side_effect=OSError("offline")),
+            ):
+                settings.save(settings.path_for(1), set(Retailer), set())
+                self.assertEqual(scanner.check(3, FakePoster()), 0)
+                report = json.loads(
+                    (Path(directory) / "ram-gpu-watch" / "discord-1.scan.json").read_text()
+                )
+        self.assertEqual(report["paused"], [retailer.label for retailer in Retailer])
 
 
 if __name__ == "__main__":
