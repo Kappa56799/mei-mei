@@ -32,13 +32,14 @@ class Catalog:
     warning: str | None = None
 
 
-# Catalog paths per store, for RAM, RX 9070 XT, CPU and RTX 5080. {more} is where later pages are
-# asked for, using the store's entry in _LATER_PAGES, and {page} is the page number.
+# Catalog paths per store, for RAM, RX 9070 XT, CPU, RTX 5080 and RTX 5070 Ti. {more} is where
+# later pages are asked for, using the store's entry in _LATER_PAGES, and {page} is the page number.
 _CATALOGS = {
     Retailer.PARADIGIT: (
         "/components/ram/page/{page}",
         "/components/graphics-cards/page/{page}",
         "/components/processors/page/{page}",
+        "/components/graphics-cards/page/{page}",
         "/components/graphics-cards/page/{page}",
     ),
     Retailer.MEMORYC: (
@@ -46,30 +47,35 @@ _CATALOGS = {
         "/computer-components/gpu-graphics-cards/c-158{more}?fc=IE",
         "/computer-components/processors/desktop-processors/c-163/amd/b-289{more}?fc=IE",
         "/computer-components/gpu-graphics-cards/c-158{more}?fc=IE",
+        "/computer-components/gpu-graphics-cards/c-158{more}?fc=IE",
     ),
     Retailer.CASEKING: (
         "/en/pc-components/memory/ddr5?page={page}",
         "/en/pc-components/graphics-cards/amd/rx-9000/radeon-rx-9070-xt?page={page}",
         "/en/pc-components?q=ryzen+7+x3d&page={page}",
         "/en/pc-components/graphics-cards/nvidia/rtx-5000/geforce-rtx-5080?page={page}",
+        "/en/pc-components/graphics-cards/nvidia/rtx-5000/geforce-rtx-5070-ti?page={page}",
     ),
     Retailer.ELARA: (
         "/computer-parts/memory-and-ram/desktop-ram/ddr5{more}",
         "/computer-parts/graphics-and-media-cards/graphics-cards/f/amd-radeon-rx-9070-xt{more}",
         "/computer-parts/cpu-and-processors/processors/f/ryzen-7{more}",
         "/computer-parts/graphics-and-media-cards/graphics-cards/f/nvidia-geforce-rtx-5080{more}",
+        "/computer-parts/graphics-and-media-cards/graphics-cards/f/nvidia-geforce-rtx-5070-ti{more}",
     ),
     Retailer.OVERCLOCKERS: (
         "/pc-components/ram-computer-memory/ddr5-ram{more}",
         "/pc-components/graphics-cards/amd-graphics-cards/amd-radeon-rx-9070-xt-graphics-cards{more}",
         "/pc-components/processors{more}",
         "/pc-components/graphics-cards/nvidia-graphics-cards/nvidia-geforce-rtx-5080-graphics-cards{more}",
+        "/pc-components/graphics-cards/nvidia-graphics-cards/nvidia-geforce-rtx-5070-ti-graphics-cards{more}",
     ),
     Retailer.SCAN: (
         "/shop/computer-hardware/memory-ram/ddr5-single-dual-channel-ram-memory-kits",
         "/shop/computer-hardware/gpu-amd-gaming/amd-radeon-rx-9070-xt-graphics-cards",
         "/shop/computer-hardware/cpu-amd-desktop/all",
         "/shop/computer-hardware/gpu-nvidia-gaming/geforce-rtx-5080-graphics-cards",
+        "/shop/computer-hardware/gpu-nvidia-gaming/geforce-rtx-5070-ti-graphics-cards",
     ),
 }
 _LATER_PAGES = {
@@ -86,6 +92,8 @@ def _amazon_searches(category):
         return ["Radeon+RX+9070+XT"]
     if category is Category.RTX_5080:
         return ["GeForce+RTX+5080"]
+    if category is Category.RTX_5070_TI:
+        return ["GeForce+RTX+5070+Ti"]
     # The general RAM search, then one per capacity.
     return ["DDR5+RAM"] + [f"{size}GB+DDR5+RAM" for size in RAM_CAPACITIES]
 

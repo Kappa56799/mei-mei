@@ -8,6 +8,7 @@
   "targets": {
     "gpu_under_eur": 850,
     "rtx_5080_under_eur": 1300,
+    "rtx_5070_ti_under_eur": 1100,
     "ram_under_eur": {
       "16": 150,
       "32": 300

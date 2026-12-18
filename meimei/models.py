@@ -56,7 +56,8 @@ class Retailer(Enum):
 
 _DDR5 = re.compile(r"\bddr\s*5\b", re.I)
 _GPU = re.compile(r"\b(?:rx[\s-]*)?9070[\s-]*xt\b", re.I)
-_RTX_5080 = re.compile(r"\brtx[\s-]*5080\b", re.I)
+_RTX_5080 = re.compile(r"\brtx[\s™®-]*5080\b", re.I)
+_RTX_5070_TI = re.compile(r"\brtx[\s™®-]*5070[\s-]*ti\b", re.I)
 _LAPTOP_PC = re.compile(r"\b(?:laptop|notebook)\b", re.I)
 _DASHES = r"\-֊־᐀᠆‐-―⸗⸚⸺⸻⹀〜〰゠︱︲﹘﹣－"
 _LAPTOP = re.compile(
@@ -72,7 +73,7 @@ def is_laptop_ram(text):
 
 def gpu_category(title):
     """The GPU category a title belongs to, or None."""
-    return next((c for c in (Category.GPU, Category.RTX_5080) if c.matches(title)), None)
+    return next((c for c in Category if c.is_gpu and c.matches(title)), None)
 
 
 class Category(IntEnum):
@@ -82,6 +83,7 @@ class Category(IntEnum):
     GPU = 1  # the RX 9070 XT, named before there was a second card
     CPU = 2
     RTX_5080 = 3
+    RTX_5070_TI = 4
 
     @property
     def label(self):
@@ -90,16 +92,16 @@ class Category(IntEnum):
             Category.GPU: "RX 9070 XT",
             Category.CPU: "CPU",
             Category.RTX_5080: "RTX 5080",
+            Category.RTX_5070_TI: "RTX 5070 Ti",
         }[self]
 
     @property
     def is_gpu(self):
-        return self in (Category.GPU, Category.RTX_5080)
+        return self in _CARDS
 
     def matches(self, title, description=""):
         if self.is_gpu:
-            card = _GPU if self is Category.GPU else _RTX_5080
-            return bool(card.search(title)) and not _LAPTOP_PC.search(title)
+            return bool(_CARDS[self].search(title)) and not _LAPTOP_PC.search(title)
         if self is Category.CPU:
             return cpu_model_from_title(title) is not None and not _CPU_BUNDLE.search(title)
         return bool(_DDR5.search(title) or _DDR5.search(description)) and not (
@@ -125,6 +127,12 @@ class Category(IntEnum):
                 return sizes.pop() if len(sizes) == 1 else None
         return None
 
+
+_CARDS = {
+    Category.GPU: _GPU,
+    Category.RTX_5080: _RTX_5080,
+    Category.RTX_5070_TI: _RTX_5070_TI,
+}
 
 _SPEED = re.compile(
     r"\b([4-9]\d{3})\s*(?:mhz|mt/s|mts|cl\s*\d{2})|\bddr5[\s-]+([4-9]\d{3})\b|\bpc5[\s-]*(\d{5})\b",

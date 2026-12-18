@@ -11,7 +11,10 @@ _CARD = re.compile(
 # Every item in the results list, search result or not, has a data-index.
 _RESULT_ITEM = re.compile(r"""<div\b[^>]*\bdata-index\s*=""", re.I)
 _ASIN = re.compile(r"""\bdata-asin\s*=\s*["']([a-z0-9]{10})["']""", re.I)
-_TITLE = re.compile(r"<h2\b[^>]*>(.*?)</h2\s*>", re.I | re.S)
+# Some stores put the brand in a heading of its own, straight before the product name.
+_TITLE = re.compile(
+    r"<h2\b[^>]*>.*?</h2\s*>(?:(?:\s|</?(?:div|a)\b[^>]*>)*<h2\b[^>]*>.*?</h2\s*>)?", re.I | re.S
+)
 _PRICE_SPAN = re.compile(
     r"""<span\b[^>]*\bclass\s*=\s*["']([^"']+)["'][^>]*>\s*"""
     r"""<span\b[^>]*\bclass\s*=\s*["']a-offscreen["'][^>]*>([^<]+)</span>""",
@@ -76,7 +79,7 @@ def parse_page(html, retailer: Retailer, category: Category):
         heading = _TITLE.search(body)
         if not heading:
             continue
-        title = plain_text(heading[1])
+        title = plain_text(heading[0])
         recognised += 1
         if not category.matches(title) or _NOT_A_COMPONENT.search(title):
             continue

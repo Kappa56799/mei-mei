@@ -80,8 +80,8 @@ class DashboardTests(unittest.TestCase):
         _, targets = dashboard.scan_status(REPORT)
         self.assertEqual(
             targets,
-            "RX 9070 XT under €850, RTX 5080 under €1300, Ryzen 7 9850X3D under €350, "
-            "Ryzen 7 9800X3D under €300, 16 GB DDR5 under €150, 32 GB DDR5 under €300",
+            "RX 9070 XT under €850, RTX 5080 under €1300, RTX 5070 Ti under €1100, "
+            "Ryzen 7 9850X3D under €350, Ryzen 7 9800X3D under €300, 16 GB DDR5 under €150, 32 GB DDR5 under €300",
         )
 
     def test_deals_reply_lists_gpu_deals(self):
@@ -192,6 +192,9 @@ class AlertCardTests(unittest.TestCase):
         offer.title = "Gigabyte GeForce RTX 5080 Gaming OC"
         rtx = cards.payload(offer, 119_900, False, 130_000)["embeds"][0]
         self.assertTrue(rtx["title"].startswith("🎮 RTX 5080 · "))
+        offer.title = "PNY GeForce RTX™ 5070Ti 16GB OC Triple Fan"
+        ti = cards.payload(offer, 105_000, False, 110_000)["embeds"][0]
+        self.assertTrue(ti["title"].startswith("🎮 RTX 5070 Ti · "))
         self.assertEqual(card["url"], offer.url)
         self.assertIn("**Amazon UK** · check delivery at checkout", card["description"])
         self.assertTrue(card["description"].endswith("€65.01 under your €300.00 target"))
@@ -281,7 +284,9 @@ class ScanSettingsMenuTests(unittest.IsolatedAsyncioTestCase):
             path = Path(directory) / "settings.json"
             await menu.handle_menu(interaction, 1, path)
             self.assertEqual(settings.read(path), ({Retailer.SCAN}, set()))
-            await menu.handle_menu(self.interaction(menu.PARTS, ["RAM", "GPU", "CPU"]), 1, path)
+            await menu.handle_menu(
+                self.interaction(menu.PARTS, ["RAM", "GPU", "CPU", "RTX_5070_TI"]), 1, path
+            )
             self.assertEqual(settings.read(path), ({Retailer.SCAN}, {Category.RTX_5080}))
             await menu.handle_menu(self.interaction(menu.STORES, ticked, channel_id=2), 1, path)
         edited = interaction.response.edit_message.await_args.kwargs
