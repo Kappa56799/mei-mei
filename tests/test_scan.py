@@ -102,7 +102,7 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(best.amazon[(8, RamTier.GOOD)][0]["cents"], 12_000)
         self.assertEqual(
             best.watch_labels(),
-            ["RX 9070 XT", "RTX 5080", "Ryzen 7 9850X3D", "Ryzen 7 9800X3D"]
+            ["RX 9070 XT", "RTX 5080", "RTX 5070 Ti", "Ryzen 7 9850X3D", "Ryzen 7 9800X3D"]
             + [f"{size} GB DDR5 · {tier}" for size in (8, 16, 32, 64) for tier in ("Good", "Mid")],
         )
 
@@ -171,6 +171,10 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(config.target(Category.RTX_5080, rtx), 130_000)
         off = Thresholds.from_json({"rtx_5080_under_eur": None})
         self.assertIsNone(off.target(Category.RTX_5080, rtx))
+        ti = offer(Retailer.PARADIGIT, 100_000, title="MSI GeForce RTX 5070 Ti Ventus 3X")
+        self.assertEqual(config.target(Category.RTX_5070_TI, ti), 110_000)
+        off = Thresholds.from_json({"rtx_5070_ti_under_eur": None})
+        self.assertIsNone(off.target(Category.RTX_5070_TI, ti))
         self.assertNotIn("ps5_pro_under_eur", config.to_json())
         for bad in ({"gpu_under": 800}, {"gpu_under_eur": "800"}, {"ram_under_eur": {"16": -1}}):
             with self.assertRaises(ValueError):

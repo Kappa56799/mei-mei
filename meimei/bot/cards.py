@@ -37,8 +37,8 @@ def payload(offer, cents, delivered, target, restock=False):
         name, color = f"🟢 {offer.ram_gb} GB Good RAM", 0x2ECC71
     elif tier is RamTier.MID:
         name, color = f"🟡 {offer.ram_gb} GB Mid RAM", 0xF1C40F
-    elif gpu_category(offer.title) is Category.RTX_5080:
-        name, color = "🎮 RTX 5080", 0x76B900
+    elif (card := gpu_category(offer.title)) in (Category.RTX_5080, Category.RTX_5070_TI):
+        name, color = f"🎮 {card.label}", 0x76B900
     else:
         name, color = "🎮 RX 9070 XT", 0x3273D5
     if restock:

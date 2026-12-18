@@ -5,7 +5,11 @@ import discord
 from ..scan.files import read_json
 
 
-_GPU_TARGETS = (("RX 9070 XT", "gpu_under_eur"), ("RTX 5080", "rtx_5080_under_eur"))
+_GPU_TARGETS = (
+    ("RX 9070 XT", "gpu_under_eur"),
+    ("RTX 5080", "rtx_5080_under_eur"),
+    ("RTX 5070 Ti", "rtx_5070_ti_under_eur"),
+)
 
 
 def scan_status(report):

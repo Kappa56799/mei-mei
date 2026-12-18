@@ -57,11 +57,18 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(RamTier.from_title(title), tier, title)
 
     def test_gpu_titles_belong_to_one_card(self):
-        rtx = Category.RTX_5080
-        for title in ("MSI GeForce RTX 5080 16G Ventus 3X OC", "ASUS TUF RTX5080 16GB"):
-            self.assertTrue(rtx.matches(title), title)
-            self.assertFalse(GPU.matches(title), title)
-            self.assertIs(gpu_category(title), rtx)
+        rtx, ti = Category.RTX_5080, Category.RTX_5070_TI
+        for title, card in (
+            ("MSI GeForce RTX 5080 16G Ventus 3X OC", rtx),
+            ("ASUS TUF RTX5080 16GB", rtx),
+            ("PNY GeForce RTX™ 5080 16GB Triple Fan", rtx),
+            ("MSI GeForce RTX 5070 Ti 16G Ventus 3X OC", ti),
+            ("PNY GeForce RTX™ 5070Ti 16GB OC Triple Fan", ti),
+        ):
+            self.assertEqual([c for c in Category if c.is_gpu and c.matches(title)], [card], title)
+            self.assertIs(gpu_category(title), card)
+        self.assertIsNone(gpu_category("MSI GeForce RTX 5070 12G Gaming Trio OC"))
+        self.assertIsNone(gpu_category("ASUS ROG Strix Gaming Laptop, RTX 5070 Ti, 32GB"))
         for title in (
             "MSI GeForce RTX 5070 Ti 16G",
             "ASUS ROG Strix G18 Gaming Laptop, RTX 5080, 32GB",
@@ -184,6 +191,17 @@ class AmazonTests(unittest.TestCase):
             self.assertEqual(offer.stock, Availability.IN_STOCK)
             self.assertIsNone(offer.delivered)
             self.assertEqual(offer.url, f"{shop.base}/dp/B0DSWJL78F")
+
+    def test_a_brand_in_its_own_heading_is_part_of_the_title(self):
+        html = """<div data-asin="B0F1NJF1K4" data-component-type="s-search-result">
+            <div class="a-row"><div><h2><span>MSI</span></h2></div></div>
+            <a href="/dp/B0F1NJF1K4"><h2><span>GeForce RTX 5070 Ti 16G GAMING TRIO OC</span></h2></a>
+            <span class="a-price"><span class="a-offscreen">£1,379.99</span></span>
+            <p>Not a title</p><h2>Related searches</h2>
+        </div>"""
+        (offer,) = amazon.parse_page(html, Retailer.AMAZON_UK, Category.RTX_5070_TI)
+        self.assertEqual(offer.title, "MSI GeForce RTX 5070 Ti 16G GAMING TRIO OC")
+        self.assertEqual(offer.price, 137999)
 
     def test_laptop_memory_is_excluded_and_blocked_pages_are_errors(self):
         html = """<div data-asin="B0FFGAM1NG" data-component-type="s-search-result">

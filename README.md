@@ -1,6 +1,6 @@
 # Mei Mei · PC Parts Watch
 
-A Discord bot that watches Irish prices for **desktop DDR5 RAM**, the **Radeon RX 9070 XT** and **GeForce RTX 5080**, and two **Ryzen 7 X3D CPUs**, and tells you when something drops below your target.
+A Discord bot that watches Irish prices for **desktop DDR5 RAM**, the **Radeon RX 9070 XT**, **GeForce RTX 5080** and **RTX 5070 Ti**, and two **Ryzen 7 X3D CPUs**, and tells you when something drops below your target.
 
 - **Price dashboard:** one message that stays up to date, with Amazon and other stores listed separately
 - **Deal alerts:** a card in your channel when a price beats your target
@@ -57,7 +57,7 @@ The bot keeps one **Price Dashboard** message in your channel and edits it after
 |---|---|
 | 📦 Amazon | RAM and CPU listings from Ireland, Germany, Spain, France, Italy and the UK |
 | 🏬 Other stores | RAM and CPU listings from every other store |
-| 🎮 GPU | RX 9070 XT and RTX 5080, Amazon next to other stores |
+| 🎮 GPU | RX 9070 XT, RTX 5080 and RTX 5070 Ti, Amazon next to other stores |
 | 🧠 CPU | Ryzen 7 9850X3D and 9800X3D, Amazon next to other stores |
 
 | Symbol | Meaning |
@@ -110,6 +110,7 @@ An alert fires when a price is **below** the target. The defaults are:
 |---|---|
 | RX 9070 XT | €850 |
 | RTX 5080 | €1300 |
+| RTX 5070 Ti | €1100 |
 | 16 GB RAM | €150 |
 | 32 GB RAM | €300 |
 | 64 GB RAM | €600 |
@@ -122,6 +123,7 @@ To change them, create `~/.config/ram-gpu-watch/alerts.json` (or under `$XDG_CON
 {
   "gpu_under_eur": 850,
   "rtx_5080_under_eur": 1300,
+  "rtx_5070_ti_under_eur": 1100,
   "ram_under_eur": { "16": 150, "32": 300, "64": 600 },
   "cpu_under_eur": { "9850X3D": 350, "9800X3D": 300 }
 }
@@ -130,7 +132,7 @@ To change them, create `~/.config/ram-gpu-watch/alerts.json` (or under `$XDG_CON
 - Use whole euros. Good and Mid RAM share the target for their size.
 - Leave a RAM size out to turn off its alerts.
 - Leave a model out of `cpu_under_eur` to turn off its alerts.
-- Set `gpu_under_eur` (RX 9070 XT) or `rtx_5080_under_eur` to `null` to turn off that card's alerts.
+- Set `gpu_under_eur` (RX 9070 XT), `rtx_5080_under_eur` or `rtx_5070_ti_under_eur` to `null` to turn off that card's alerts.
 
 ## Stores and delivery
 

@@ -47,7 +47,7 @@ def under(observation, target):
 
 # A watch is (kit size, tier) for RAM, (CPU_WATCH_PREFIX, model) for a CPU, or one per GPU.
 GPU_WATCH = (0, 0)
-GPU_WATCHES = {Category.GPU: GPU_WATCH, Category.RTX_5080: (0, 1)}
+GPU_WATCHES = {Category.GPU: GPU_WATCH, Category.RTX_5080: (0, 1), Category.RTX_5070_TI: (0, 2)}
 CPU_WATCH_PREFIX = -1
 
 
