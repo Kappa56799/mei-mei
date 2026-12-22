@@ -23,7 +23,39 @@ COMMANDS = {
     "deals": "Show the best qualifying listings from the last scan",
     "current-best": "Show the cheapest in-stock prices at Amazon and at other stores",
     "scan-settings": "Choose which stores and parts are scanned",
+    "block-seller": "Hide every Amazon listing from a seller",
 }
+# Options of the commands that have any, as Discord expects them.
+_OPTIONS = {
+    "block-seller": [
+        {
+            "type": 3,
+            "name": "seller",
+            "description": "The seller's name, seller ID or a link to their Amazon page",
+            "required": True,
+            "max_length": 200,
+        }
+    ]
+}
+
+
+def block_seller(path, text):
+    """Blocks a typed seller and returns the reply."""
+    try:
+        key, label = settings.typed_seller(text)
+        sellers = settings.blocked_sellers(path)
+        sellers[key] = label
+        settings.save_blocked_sellers(path, sellers)
+    except ValueError as error:
+        return f"Couldn’t block that: {error}."
+    except OSError as error:
+        print(f"Could not save blocked sellers: {error}", file=sys.stderr, flush=True)
+        return "Couldn’t save that. Check the bot log."
+    how = "the seller name, ignoring case" if key.startswith("name:") else "the seller ID"
+    return (
+        f"🚫 Blocked **{label}** on every Amazon store from the next scan, matched by {how}. "
+        "Unblock it in /scan-settings."
+    )
 
 
 async def update_panel(channel, embed, ids, key, path):
@@ -140,6 +172,18 @@ def create_client(token, channel_id):
                     menu_text(*off), view=menu_view(*off), ephemeral=True
                 )
 
+            @tree.command(name="block-seller", description=COMMANDS["block-seller"], guild=guild)
+            @app_commands.describe(seller=_OPTIONS["block-seller"][0]["description"])
+            async def block_seller_command(interaction: discord.Interaction, seller: str):
+                if interaction.channel_id != channel_id:
+                    await reply(interaction, "block-seller")
+                    return
+                await interaction.response.send_message(
+                    block_seller(settings_path, seller),
+                    ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+
             # Upsert the watcher commands without overwriting the app's other commands.
             endpoint = (
                 f"https://discord.com/api/v10/applications/{self.application_id}"
@@ -152,7 +196,12 @@ def create_client(token, channel_id):
                 for name, description in COMMANDS.items():
                     async with session.post(
                         endpoint,
-                        json={"name": name, "description": description, "type": 1},
+                        json={
+                            "name": name,
+                            "description": description,
+                            "type": 1,
+                            "options": _OPTIONS.get(name, []),
+                        },
                         allow_redirects=False,
                     ) as response:
                         if response.status not in (200, 201):
@@ -166,8 +215,8 @@ def create_client(token, channel_id):
 
         async def on_ready(self):
             print(
-                "Discord Gateway connected. /status, /deals, /current-best and /scan-settings"
-                " are ready.",
+                "Discord Gateway connected. /status, /deals, /current-best, /scan-settings"
+                " and /block-seller are ready.",
                 flush=True,
             )
 

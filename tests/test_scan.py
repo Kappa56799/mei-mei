@@ -258,7 +258,10 @@ class ScanTests(unittest.TestCase):
         def stores(pages, *_):
             yield GPU, Retailer.AMAZON_DE, Catalog([replace(cheap, price=prices[-1]), pricey])
 
-        self.seller_lookup.return_value = ("A1SCAMMER", "Cheap Cards")
+        def seller(_, asin):
+            return ("A1SCAMMER", "Cheap Cards") if "SCAM" in asin else ("A2SHOP", "Shop")
+
+        self.seller_lookup.side_effect = seller
         poster = FakePoster()
         report = self.scan(stores, poster, scans=2)
         self.assertEqual(poster.sent, [(cheap.url, 70_000, 85_000)])
@@ -272,6 +275,28 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(poster.sent, [])
         self.assertEqual(report["amazon_best"][0]["url"], pricey.url)
         self.assertEqual(report["blocked_sellers"], 1)
+
+    def test_typed_sellers_hide_the_cheapest_dashboard_listings_too(self):
+        def gpu(asin, price):
+            url = f"https://www.amazon.fr/dp/{asin}"
+            return offer(Retailer.AMAZON_FR, price, id=asin, title="RX 9070 XT", url=url)
+
+        # All above the €850 target, so none of them would alert.
+        listings = [gpu("B0SCAM0001", 90_000), gpu("B0SCAM0002", 91_000), gpu("B0REAL0001", 95_000)]
+        names = {"B0SCAM0001": "Cheap  CARDS", "B0SCAM0002": "cheap cards", "B0REAL0001": "Shop"}
+
+        def stores(pages, *_):
+            yield GPU, Retailer.AMAZON_FR, Catalog(listings)
+
+        self.seller_lookup.side_effect = lambda _, asin: (f"A{asin[-4:]}X", names[asin])
+        report = self.scan(stores, FakePoster())
+        self.assertEqual(report["amazon_best"][0]["url"], listings[0].url)
+        self.assertEqual(self.seller_lookup.call_count, 0)
+
+        key, label = settings.typed_seller("Cheap Cards")
+        report = self.scan(stores, FakePoster(), blocked_sellers={key: label})
+        self.assertEqual(report["amazon_best"][0]["url"], listings[2].url)
+        self.assertEqual(self.seller_lookup.call_count, 3)
 
     def test_a_failed_seller_lookup_still_alerts(self):
         gpu = offer(Retailer.AMAZON_IE, 70_000, title="Radeon RX 9070 XT")
@@ -489,6 +514,23 @@ class ScanSettingsTests(unittest.TestCase):
         self.assertEqual(
             settings.paused_labels({Retailer.SCAN}, {Category.RTX_5080}), ["Scan UK", "RTX 5080"]
         )
+
+    def test_sellers_can_be_typed_as_an_id_a_link_or_a_name(self):
+        link = "https://www.amazon.de/sp?ie=UTF8&seller=a7p7eauwu945g&asin=B0F11KQQF4"
+        self.assertEqual(settings.typed_seller(link), ("A7P7EAUWU945G", "A7P7EAUWU945G"))
+        shop = "https://www.amazon.it/s?me=A9B1VBHEHY161&marketplaceID=APJ6JRA9NG5V4"
+        self.assertEqual(settings.typed_seller(shop)[0], "A9B1VBHEHY161")
+        self.assertEqual(settings.typed_seller(" A1REI7L793A0K5 ")[0], "A1REI7L793A0K5")
+        self.assertEqual(settings.typed_seller("ALLCAPS"), ("name:allcaps", "ALLCAPS"))
+        key, label = settings.typed_seller("  **39SellStreet**  ")
+        self.assertEqual((key, label), ("name:39sellstreet", "39SellStreet"))
+        blocked = {key: label, "A7P7EAUWU945G": "ProComponentes"}
+        self.assertTrue(settings.is_blocked(sellers.Seller("A1X", "39sellstreet"), blocked))
+        self.assertTrue(settings.is_blocked(sellers.Seller("A7P7EAUWU945G", "PRO"), blocked))
+        self.assertFalse(settings.is_blocked(sellers.Seller("A1X", "Amazon"), blocked))
+        self.assertFalse(settings.is_blocked(None, blocked))
+        with self.assertRaises(ValueError):
+            settings.typed_seller(" ** ")
 
     def test_stores_and_parts_that_are_off_are_never_fetched(self):
         calls = []

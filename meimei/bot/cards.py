@@ -1,12 +1,12 @@
 """Posting alert cards to Discord."""
 
 import json
-import re
 import time
 import urllib.error
 import urllib.request
 
 from ..models import Category, RamTier, gpu_category
+from ..scan.settings import seller_label as seller_name
 
 _USER_AGENT = "DiscordBot (https://github.com/discord/discord-api-docs, ram-gpu-watch/0.1)"
 _RATE_LIMITED = "Discord rate limit reached. Remaining alerts will retry on the next check"
@@ -22,14 +22,6 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
     # Following a redirect would send the bot token somewhere else.
     def redirect_request(self, *args, **kwargs):
         return None
-
-
-_NOT_IN_NAMES = re.compile(r"[\\*_~`|<>\[\]()#@:]")
-
-
-def seller_name(name):
-    """A seller name that is safe to show in Discord and to put in a button ID."""
-    return " ".join(_NOT_IN_NAMES.sub("", name).split())[:60]
 
 
 def seller_button_id(blocked, seller_id, name):

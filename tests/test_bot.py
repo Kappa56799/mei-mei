@@ -328,6 +328,33 @@ class PosterTests(unittest.TestCase):
             self.poster(FakeOpener(500)).delete_message(5)
 
 
+class BlockSellerCommandTests(unittest.TestCase):
+    def test_typed_sellers_are_saved_and_confirmed(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            reply = client.block_seller(path, "Realphone")
+            self.assertIn("Blocked **Realphone**", reply)
+            self.assertIn("seller name, ignoring case", reply)
+            reply = client.block_seller(path, "https://www.amazon.fr/sp?seller=A9B1VBHEHY161")
+            self.assertIn("matched by the seller ID", reply)
+            self.assertEqual(
+                settings.blocked_sellers(path),
+                {"name:realphone": "Realphone", "A9B1VBHEHY161": "A9B1VBHEHY161"},
+            )
+            self.assertIn("Couldn’t block that", client.block_seller(path, "***"))
+            labels = [
+                o.label
+                for o in menu.menu_view(set(), set(), settings.blocked_sellers(path))
+                .children[2]
+                .options
+            ]
+            self.assertEqual(labels, ["A9B1VBHEHY161", "Realphone (by name)"])
+
+    def test_the_command_is_registered_with_its_option(self):
+        self.assertEqual(client._OPTIONS["block-seller"][0]["name"], "seller")
+        self.assertIn("block-seller", client.COMMANDS)
+
+
 class ClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_discord_client_can_be_created(self):
         created = client.create_client("token", 1)

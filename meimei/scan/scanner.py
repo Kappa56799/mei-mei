@@ -129,13 +129,34 @@ def check(pages, poster):
             )
             return sellers.find(offer) if alerting else sellers.known(offer)
 
+        # With sellers blocked, the cheapest Amazon listings for each row of the dashboard
+        # are looked up too, in price order, until one isn't from a blocked seller.
+        hidden = set()
+        if blocked_sellers:
+            cheapest = {}
+            for category, _, catalog in catalogs:
+                for offer in catalog.offers:
+                    observation = observe(offer, rate)
+                    watch = best.watch(category, offer)
+                    if (
+                        offer.retailer.is_amazon
+                        and isinstance(observation, Priced)
+                        and watch is not None
+                    ):
+                        cheapest.setdefault(watch, []).append((observation.cents, offer))
+            for listings in cheapest.values():
+                for _, offer in sorted(listings, key=lambda listing: listing[0]):
+                    if not settings.is_blocked(sellers.find(offer), blocked_sellers):
+                        break
+                    hidden.add(offer.url)
+
         for category, _, catalog in catalogs:
             for offer in catalog.offers:
                 target = thresholds.target(category, offer)
                 key = f"{category.label}:{offer.history_key}"
                 restock_key = f"Back in stock:{category.label}:{offer.history_key}"
                 seller = seller_of(category, offer, target)
-                if seller is not None and seller.id in blocked_sellers:
+                if offer.url in hidden or settings.is_blocked(seller, blocked_sellers):
                     best.blocked.add(offer.url)
                     for blocked_key in (key, restock_key):
                         deliver(blocked_key, ABOVE_OR_UNAVAILABLE, offer, target)
@@ -157,8 +178,7 @@ def check(pages, poster):
         )
         for category, retailer in amazon_failed:
             for offer in snapshots[category].offers_from(retailer):
-                seller = sellers.known(offer)
-                if seller is not None and seller.id in blocked_sellers:
+                if settings.is_blocked(sellers.known(offer), blocked_sellers):
                     best.blocked.add(offer.url)
         best.add_amazon_fallbacks(snapshots, amazon_failed, rate)
         partial = sum(1 for _, _, catalog in catalogs if catalog.warning)

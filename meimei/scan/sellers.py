@@ -10,7 +10,7 @@ from .files import read_json, save_json
 FRESH_SECONDS = 12 * 3600
 FORGET_SECONDS = 7 * 86400
 # Product pages read per scan, so that Amazon isn't asked too often.
-MAX_LOOKUPS = 12
+MAX_LOOKUPS = 20
 
 
 @dataclass(frozen=True)

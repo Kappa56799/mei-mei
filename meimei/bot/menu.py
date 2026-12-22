@@ -60,7 +60,11 @@ def menu_view(stores, parts, sellers=None):
                 min_values=0,
                 max_values=len(shown),
                 options=[
-                    discord.SelectOption(label=name[:100] or key, value=key, default=True)
+                    discord.SelectOption(
+                        label=(f"{name} (by name)" if key.startswith("name:") else name)[:100],
+                        value=key,
+                        default=True,
+                    )
                     for key, name in shown
                 ],
             )
