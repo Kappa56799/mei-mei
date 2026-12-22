@@ -1,6 +1,7 @@
 """Posting alert cards to Discord."""
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -23,11 +24,33 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
+_NOT_IN_NAMES = re.compile(r"[\\*_~`|<>\[\]()#@:]")
+
+
+def seller_name(name):
+    """A seller name that is safe to show in Discord and to put in a button ID."""
+    return " ".join(_NOT_IN_NAMES.sub("", name).split())[:60]
+
+
+def seller_button_id(blocked, seller_id, name):
+    """The ID of a card's seller button. `blocked` means the button undoes a block."""
+    return f"{'unblock_seller' if blocked else 'block_seller'}:{seller_id}:{seller_name(name)}"
+
+
+def read_seller_button(custom_id):
+    """(blocked, seller ID, name) from a seller button ID, or None for other buttons."""
+    action, _, rest = (custom_id or "").partition(":")
+    seller_id, _, name = rest.partition(":")
+    if action not in ("block_seller", "unblock_seller") or not seller_id:
+        return None
+    return action == "unblock_seller", seller_id, name or seller_id
+
+
 def money(cents):
     return f"€{cents // 100}.{cents % 100:02d}"
 
 
-def payload(offer, cents, delivered, target, restock=False):
+def payload(offer, cents, delivered, target, restock=False, seller=None):
     price = ("≈" if offer.retailer.currency == "£" else "") + money(cents)
     basis = "delivered" if delivered else "check delivery at checkout"
     tier = RamTier.from_title(offer.title) if offer.ram_gb is not None else None
@@ -45,6 +68,8 @@ def payload(offer, cents, delivered, target, restock=False):
         name = f"🔔 {name.split(' ', 1)[1]} back in stock"
     title = " ".join(offer.title.split())[:120]
     description = f"{title}\n**{offer.retailer.label}** · {basis}"
+    if seller is not None:
+        description += f"\nSold by **{seller_name(seller.name) or seller.id}**"
     if target is not None and target > cents:
         description += f"\n{money(target - cents)} under your {money(target)} target"
     buttons = []
@@ -52,6 +77,9 @@ def payload(offer, cents, delivered, target, restock=False):
     if len(offer.url) <= 512:
         buttons.append({"type": 2, "style": 5, "label": "Open listing", "url": offer.url})
     buttons.append({"type": 2, "style": 4, "label": "Fake", "custom_id": "fake"})
+    if seller is not None:
+        custom_id = seller_button_id(False, seller.id, seller.name)
+        buttons.append({"type": 2, "style": 2, "label": "Block seller", "custom_id": custom_id})
     return {
         "embeds": [
             {
@@ -102,8 +130,8 @@ class Poster:
             time.sleep(wait)
         return status
 
-    def notify(self, offer, cents, delivered, target, restock=False):
-        body = json.dumps(payload(offer, cents, delivered, target, restock)).encode()
+    def notify(self, offer, cents, delivered, target, restock=False, seller=None):
+        body = json.dumps(payload(offer, cents, delivered, target, restock, seller)).encode()
         status = self._send("POST", "", body)
         if not 200 <= status < 300:
             raise RuntimeError(

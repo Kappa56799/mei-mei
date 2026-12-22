@@ -133,6 +133,12 @@ def _get(retailer, url):
     return body.decode("utf-8", errors="replace")
 
 
+def seller(retailer, asin):
+    """Who sells an Amazon listing, as (seller ID, name), or None if nobody does right now."""
+    time.sleep(AMAZON_SEARCH_DELAY)
+    return amazon.parse_seller(_get(retailer, f"{retailer.base}/dp/{asin}"))
+
+
 def parse(body, retailer, category):
     """Returns the offers on a page and whether there are no more pages to read."""
     if retailer is Retailer.PARADIGIT:

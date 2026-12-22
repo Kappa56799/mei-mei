@@ -120,6 +120,26 @@ _OUT_OF_STOCK = re.compile(r"""\bid\s*=\s*["']outOfStock["']""", re.I)
 _ADD_TO_BASKET = re.compile(r"""\bid\s*=\s*["']add-to-cart-button["']""", re.I)
 
 
+_MERCHANT_ID = re.compile(
+    r"""\bname\s*=\s*["']merchantID["'][^>]*\bvalue\s*=\s*["']([a-z0-9]{6,20})["']""", re.I
+)
+_MERCHANT_INFO = re.compile(r"""\bid\s*=\s*["']merchantInfoFeature_feature_div["']""", re.I)
+_SELLER_NAME = re.compile(r"""offer-display-feature-text-message["'][^>]*>([^<]+)<""", re.I)
+
+
+def parse_seller(html):
+    """The (seller ID, name) of a product page's main offer, or None if nothing is for sale."""
+    if not _PRODUCT_TITLE.search(html):
+        raise ValueError("Amazon product page unavailable (blocked or layout changed)")
+    merchant = _MERCHANT_ID.search(html)
+    if not merchant:
+        return None
+    seller_id = merchant[1].upper()
+    info = _MERCHANT_INFO.search(html)
+    name = info and _SELLER_NAME.search(html, info.end(), info.end() + 5000)
+    return seller_id, plain_text(name[1]) if name else seller_id
+
+
 def parse_product(html, retailer: Retailer, category: Category, asin):
     """One product page. Its price is only read when it can be added to the basket."""
     heading = _PRODUCT_TITLE.search(html)

@@ -8,8 +8,17 @@ from ..models import Availability, Category, Retailer
 from ..stores import fx
 from ..stores.fetch import fetch, is_watched
 from . import fakes, settings, state
+from .sellers import Sellers
 from .files import locked, read_json, save_json, save_text, state_dir
-from .ranking import BestListings, observe, record, scan_report
+from .ranking import (
+    ABOVE_OR_UNAVAILABLE,
+    BestListings,
+    Priced,
+    observe,
+    record,
+    scan_report,
+    under,
+)
 from .targets import Thresholds
 
 
@@ -64,11 +73,13 @@ def check(pages, poster):
             except OSError as error:
                 log(f"Could not save ECB rate: {error}")
 
+        settings_path = settings.path_for(channel)
         try:
-            off_stores, off_parts = settings.read(settings.path_for(channel))
+            off_stores, off_parts = settings.read(settings_path)
+            blocked_sellers = settings.blocked_sellers(settings_path)
         except (OSError, ValueError) as error:
             log(f"Could not read scan settings, so scanning everything: {error}")
-            off_stores, off_parts = set(), set()
+            off_stores, off_parts, blocked_sellers = set(), set(), {}
 
         catalogs = []
         failed = []
@@ -86,14 +97,15 @@ def check(pages, poster):
         blocked_path = directory / f"discord-{channel}.blocked.json"
         blocked_urls, _ = fakes.read(blocked_path)
         best = BestListings(thresholds, blocked_urls)
+        sellers = Sellers(directory / "amazon-sellers.json")
 
-        def deliver(key, observation, offer, target, restock=False):
+        def deliver(key, observation, offer, target, restock=False, seller=None):
             nonlocal sent, notification_error
 
             def notify(priced):
                 if notification_error:
                     raise RuntimeError("Discord delivery paused until the next check")
-                poster.notify(offer, priced.cents, priced.delivered, target, restock)
+                poster.notify(offer, priced.cents, priced.delivered, target, restock, seller)
 
             try:
                 changed = record(active, key, observation, notify)
@@ -104,19 +116,50 @@ def check(pages, poster):
                 save_json(alert_path, sorted(active))
                 sent += changed
 
+        def seller_of(category, offer, target):
+            """The Amazon seller, read from the product page only if the listing could alert."""
+            if not offer.retailer.is_amazon:
+                return None
+            observation = observe(offer, rate)
+            alerting = isinstance(observation, Priced) and (
+                is_watched(category, offer)
+                or target is not None
+                and best.watch(category, offer) is not None
+                and isinstance(under(observation, target), Priced)
+            )
+            return sellers.find(offer) if alerting else sellers.known(offer)
+
         for category, _, catalog in catalogs:
             for offer in catalog.offers:
                 target = thresholds.target(category, offer)
+                key = f"{category.label}:{offer.history_key}"
+                restock_key = f"Back in stock:{category.label}:{offer.history_key}"
+                seller = seller_of(category, offer, target)
+                if seller is not None and seller.id in blocked_sellers:
+                    best.blocked.add(offer.url)
+                    for blocked_key in (key, restock_key):
+                        deliver(blocked_key, ABOVE_OR_UNAVAILABLE, offer, target)
+                    continue
                 observation = best.consider(category, offer, target, rate)
-                deliver(f"{category.label}:{offer.history_key}", observation, offer, target)
+                deliver(key, observation, offer, target, seller=seller)
                 if is_watched(category, offer) and offer.url not in blocked_urls:
-                    key = f"Back in stock:{category.label}:{offer.history_key}"
-                    deliver(key, observe(offer, rate), offer, target, restock=True)
+                    deliver(restock_key, observe(offer, rate), offer, target, True, seller)
+        for error in sellers.errors:
+            log(f"Could not read the seller of {error}")
+        try:
+            sellers.save()
+        except OSError as error:
+            log(f"Could not save Amazon sellers: {error}")
 
         amazon_failed = sorted(
             (pair for pair in failed if pair[1].is_amazon),
             key=lambda pair: (pair[0], list(Retailer).index(pair[1])),
         )
+        for category, retailer in amazon_failed:
+            for offer in snapshots[category].offers_from(retailer):
+                seller = sellers.known(offer)
+                if seller is not None and seller.id in blocked_sellers:
+                    best.blocked.add(offer.url)
         best.add_amazon_fallbacks(snapshots, amazon_failed, rate)
         partial = sum(1 for _, _, catalog in catalogs if catalog.warning)
         report = scan_report(
@@ -129,6 +172,7 @@ def check(pages, poster):
             sent=sent,
             notification_failed=notification_error is not None,
             paused=settings.paused_labels(off_stores, off_parts),
+            blocked_sellers=len(blocked_sellers),
             amazon_failed=[
                 f"{retailer.label} {category.label}" for category, retailer in amazon_failed
             ],

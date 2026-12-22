@@ -6,6 +6,7 @@ A Discord bot that watches Irish prices for **desktop DDR5 RAM**, the **Radeon R
 - **Deal alerts:** a card in your channel when a price beats your target
 - **Only decent RAM:** kits are rated Good or Mid for Ryzen, and slower ones are hidden
 - **Fake button:** hide a bad listing and delete its alert after the next scan
+- **Block seller button:** hide every listing from an Amazon seller you don't trust
 
 ## Quick start
 
@@ -77,6 +78,9 @@ Some listings are also watched directly, and get a **🔔 back in stock** card a
 
 - **Open listing** takes you to the product.
 - **Fake** hides that listing from alerts, `/deals` and the dashboard from the next scan, then deletes the announcement after that scan updates. Press **Undo** on the same card before the next scan to keep the announcement and restore the listing.
+- **Block seller** (Amazon only) hides everything that seller is selling, on every Amazon store, from the next scan. The card stays up, and **Undo** on it unblocks them.
+
+Amazon cards say who is selling the listing. To find out, the bot opens the product page of any Amazon listing that's about to alert. It opens at most 12 pages per scan, and it remembers each seller for 12 hours, or until the price changes. If the seller can't be read, the alert is still posted, without the seller or the Block seller button.
 
 A listing alerts once. It can alert again after its price goes back up to the target or it goes out of stock.
 
@@ -89,9 +93,9 @@ Replies are only visible to you, and the commands work in the alerts channel.
 | `/current-best` | The dashboard |
 | `/deals` | The cheapest listing under each of your targets |
 | `/status` | When the last scan ran, whether it worked, and your targets |
-| `/scan-settings` | A menu to turn stores and parts (RAM, each GPU, CPUs) on or off |
+| `/scan-settings` | A menu to turn stores and parts (RAM, each GPU, CPUs) on or off, and to unblock Amazon sellers |
 
-`/scan-settings` changes take effect from the next scan. A store that's turned off isn't contacted at all, which helps if a site starts blocking you. The dashboard lists anything that's turned off. Anyone who can use the bot's commands can change these settings. To limit that, go to **Server Settings → Integrations** in Discord and restrict the command to certain roles or members.
+`/scan-settings` changes take effect from the next scan. Blocked sellers appear in a third menu, and unticking one unblocks it. A store that's turned off isn't contacted at all, which helps if a site starts blocking you. The dashboard lists anything that's turned off. Anyone who can use the bot's commands can change these settings. To limit that, go to **Server Settings → Integrations** in Discord and restrict the command to certain roles or members.
 
 ## RAM tiers
 
@@ -181,7 +185,7 @@ uv run --no-dev --env-file .env meimei --check
 
 ## Where data is saved
 
-Price history, alert history and hidden listings are kept in `~/.local/state/ram-gpu-watch/` (or under `$XDG_STATE_HOME`). Alert history and hidden listings are separate for each channel.
+Price history, alert history, hidden listings, blocked sellers and the sellers already looked up are kept in `~/.local/state/ram-gpu-watch/` (or under `$XDG_STATE_HOME`). Alert history, hidden listings and blocked sellers are separate for each channel.
 
 ## Development
 
@@ -189,7 +193,7 @@ Price history, alert history and hidden listings are kept in `~/.local/state/ram
 |---|---|
 | `meimei/stores/` | Downloads store pages and the exchange rate, and reads the prices |
 | `meimei/scan/` | Runs a scan, ranks listings, decides what to alert on and saves the results |
-| `meimei/bot/` | Alert cards, the dashboard, commands and the Fake button |
+| `meimei/bot/` | Alert cards, the dashboard, commands, and the Fake and Block seller buttons |
 
 ```sh
 uv run ruff format .

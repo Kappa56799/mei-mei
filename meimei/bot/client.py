@@ -133,9 +133,9 @@ def create_client(token, channel_id):
                     await reply(interaction, "scan-settings")
                     return
                 try:
-                    off = settings.read(settings_path)
+                    off = (*settings.read(settings_path), settings.blocked_sellers(settings_path))
                 except (OSError, ValueError):
-                    off = (set(), set())
+                    off = (set(), set(), {})
                 await interaction.response.send_message(
                     menu_text(*off), view=menu_view(*off), ephemeral=True
                 )
@@ -161,7 +161,7 @@ def create_client(token, channel_id):
                             )
 
         async def on_interaction(self, interaction):
-            await handle_button(interaction, channel_id, blocked_path)
+            await handle_button(interaction, channel_id, blocked_path, settings_path)
             await handle_menu(interaction, channel_id, settings_path)
 
         async def on_ready(self):

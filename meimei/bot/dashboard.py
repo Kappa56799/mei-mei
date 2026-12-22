@@ -182,6 +182,9 @@ def dashboard_embed(report):
         notes[0] += " · all stores OK"
     if report.get("paused"):
         notes.append("⏸️ Not scanning: " + ", ".join(report["paused"]))
+    if report.get("blocked_sellers"):
+        count = report["blocked_sellers"]
+        notes.append(f"🚫 Hiding {count} blocked Amazon seller{'s' if count != 1 else ''}")
     if report["amazon_failed"]:
         notes.append("Amazon checks that failed: " + ", ".join(report["amazon_failed"]))
     if report["amazon_uk_rate_missing"]:
