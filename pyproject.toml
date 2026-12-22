@@ -10,7 +10,7 @@ dependencies = ["aiohttp>=3.9,<4", "discord.py>=2.6,<3"]
 meimei = "meimei.__main__:main"
 
 [dependency-groups]
-dev = ["ruff==0.17.6"]
+dev = ["ruff==0.17.7"]
 
 [build-system]
 requires = ["hatchling"]
