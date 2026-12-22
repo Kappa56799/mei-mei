@@ -203,6 +203,25 @@ class AmazonTests(unittest.TestCase):
         self.assertEqual(offer.title, "MSI GeForce RTX 5070 Ti 16G GAMING TRIO OC")
         self.assertEqual(offer.price, 137999)
 
+    def test_the_seller_comes_from_the_main_offer(self):
+        third_party = """<span id="productTitle">MSI RTX 5070 Ti</span>
+            <input type="hidden" id="merchantID" name="merchantID" value="A7P7EAUWU945G">
+            <div id="merchantInfoFeature_feature_div" class="celwidget">
+              <span class="a-size-small a-color-tertiary offer-display-feature-text-message"><a
+                href='/gp/help/seller/at-a-glance.html?seller=A7P7EAUWU945G' id='sellerProfileTriggerId'
+                class='a-size-small a-link-normal offer-display-feature-text-message'>PROComponentes</a>
+              </span></div>
+            <input type="hidden" name="merchantID" value="A1AT7YVPFBWXBL">"""
+        self.assertEqual(amazon.parse_seller(third_party), ("A7P7EAUWU945G", "PROComponentes"))
+        sold_by_amazon = """<span id="productTitle">PNY RTX 5070 Ti</span>
+            <input type="hidden" id="merchantID" name="merchantID" value="A3P5ROKL5A1OLE">
+            <div id="merchantInfoFeature_feature_div"><div class="offer-display-feature-text">
+            <span class="a-size-small offer-display-feature-text-message">Amazon</span></div></div>"""
+        self.assertEqual(amazon.parse_seller(sold_by_amazon), ("A3P5ROKL5A1OLE", "Amazon"))
+        self.assertIsNone(amazon.parse_seller('<span id="productTitle">Out of stock</span>'))
+        with self.assertRaises(ValueError):
+            amazon.parse_seller("<title>Robot Check</title>")
+
     def test_laptop_memory_is_excluded_and_blocked_pages_are_errors(self):
         html = """<div data-asin="B0FFGAM1NG" data-component-type="s-search-result">
              <h2>Crucial DDR5 32GB Laptop Memory</h2>

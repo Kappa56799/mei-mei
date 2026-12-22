@@ -146,7 +146,7 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
         )
         with TemporaryDirectory() as directory:
             path = Path(directory) / "blocked.json"
-            await buttons.handle_button(interaction, 1, path)
+            await buttons.handle_button(interaction, 1, path, Path(directory) / "s.json")
             blocked, pending = fakes.read(path)
             self.assertEqual(blocked, {"https://example.com/ram"})
             self.assertEqual(set(pending), {123})
@@ -169,13 +169,80 @@ class ButtonTests(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "blocked.json"
             fakes.set_fake(path, "https://example.com/ram", 123, True)
-            await buttons.handle_button(interaction, 1, path)
+            await buttons.handle_button(interaction, 1, path, Path(directory) / "s.json")
             blocked, pending = fakes.read(path)
             self.assertEqual(blocked, set())
             self.assertEqual(pending, {})
 
 
+class SellerButtonTests(unittest.IsolatedAsyncioTestCase):
+    def interaction(self, custom_id, components):
+        return SimpleNamespace(
+            type=discord.InteractionType.component,
+            data={"custom_id": custom_id},
+            channel_id=1,
+            message=SimpleNamespace(
+                id=123,
+                content="",
+                embeds=[SimpleNamespace(url="https://www.amazon.de/dp/B0SCAM0001")],
+                components=[SimpleNamespace(children=components)],
+            ),
+            response=SimpleNamespace(edit_message=AsyncMock(), send_message=AsyncMock()),
+        )
+
+    async def test_block_seller_saves_it_and_keeps_the_fake_state(self):
+        block = cards.seller_button_id(False, "A1SCAMMER", "Cheap Cards")
+        card = [SimpleNamespace(custom_id="unfake"), SimpleNamespace(custom_id=block)]
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            blocked_path = Path(directory) / "blocked.json"
+            settings.save(path, {Retailer.SCAN}, set())
+            interaction = self.interaction(block, card)
+            await buttons.handle_button(interaction, 1, blocked_path, path)
+            self.assertEqual(settings.blocked_sellers(path), {"A1SCAMMER": "Cheap Cards"})
+            self.assertEqual(settings.read(path), ({Retailer.SCAN}, set()))
+            view = interaction.response.edit_message.await_args.kwargs["view"]
+            ids = [item.custom_id for item in view.children[1:]]
+            self.assertEqual(ids, ["unfake", "unblock_seller:A1SCAMMER:Cheap Cards"])
+            self.assertEqual(view.children[2].label, "Seller blocked · Undo")
+
+            undo = self.interaction(ids[1], card[:1] + [SimpleNamespace(custom_id=ids[1])])
+            await buttons.handle_button(undo, 1, blocked_path, path)
+            self.assertEqual(settings.blocked_sellers(path), {})
+            self.assertFalse(blocked_path.exists())
+
+    def test_seller_names_cannot_break_the_card(self):
+        name = "**Best** [deals](http://x) @everyone: " + "x" * 200
+        custom_id = cards.seller_button_id(False, "A1SCAMMER", name)
+        self.assertLessEqual(len(custom_id), 100)
+        blocked, seller_id, shown = cards.read_seller_button(custom_id)
+        self.assertEqual((blocked, seller_id), (False, "A1SCAMMER"))
+        self.assertTrue(shown.startswith("Best dealshttp//x everyone xxx"))
+        self.assertIsNone(cards.read_seller_button("fake"))
+
+
 class AlertCardTests(unittest.TestCase):
+    def test_amazon_cards_name_the_seller_with_a_block_button(self):
+        offer = Offer(
+            id="B0SCAM0001",
+            title="Radeon RX 9070 XT",
+            url="https://www.amazon.de/dp/B0SCAM0001",
+            price=70_000,
+            stock=Availability.IN_STOCK,
+            retailer=Retailer.AMAZON_DE,
+        )
+        seller = SimpleNamespace(id="A1SCAMMER", name="Cheap_Cards")
+        message = cards.payload(offer, 70_000, False, 85_000, seller=seller)
+        self.assertIn("\nSold by **CheapCards**", message["embeds"][0]["description"])
+        button = message["components"][0]["components"][2]
+        self.assertEqual(
+            (button["label"], button["custom_id"]),
+            ("Block seller", "block_seller:A1SCAMMER:CheapCards"),
+        )
+        plain = cards.payload(offer, 70_000, False, 85_000)
+        self.assertNotIn("Sold by", plain["embeds"][0]["description"])
+        self.assertEqual(len(plain["components"][0]["components"]), 2)
+
     def test_cards_show_the_price_basis_link_and_disable_mentions(self):
         offer = Offer(
             id="1",
@@ -261,6 +328,33 @@ class PosterTests(unittest.TestCase):
             self.poster(FakeOpener(500)).delete_message(5)
 
 
+class BlockSellerCommandTests(unittest.TestCase):
+    def test_typed_sellers_are_saved_and_confirmed(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            reply = client.block_seller(path, "Realphone")
+            self.assertIn("Blocked **Realphone**", reply)
+            self.assertIn("seller name, ignoring case", reply)
+            reply = client.block_seller(path, "https://www.amazon.fr/sp?seller=A9B1VBHEHY161")
+            self.assertIn("matched by the seller ID", reply)
+            self.assertEqual(
+                settings.blocked_sellers(path),
+                {"name:realphone": "Realphone", "A9B1VBHEHY161": "A9B1VBHEHY161"},
+            )
+            self.assertIn("Couldn’t block that", client.block_seller(path, "***"))
+            labels = [
+                o.label
+                for o in menu.menu_view(set(), set(), settings.blocked_sellers(path))
+                .children[2]
+                .options
+            ]
+            self.assertEqual(labels, ["A9B1VBHEHY161", "Realphone (by name)"])
+
+    def test_the_command_is_registered_with_its_option(self):
+        self.assertEqual(client._OPTIONS["block-seller"][0]["name"], "seller")
+        self.assertIn("block-seller", client.COMMANDS)
+
+
 class ClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_discord_client_can_be_created(self):
         created = client.create_client("token", 1)
@@ -296,12 +390,32 @@ class ScanSettingsMenuTests(unittest.IsolatedAsyncioTestCase):
             [o.default for o in stores.options], [r is not Retailer.SCAN for r in Retailer]
         )
 
+    async def test_unticking_a_blocked_seller_unblocks_it(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            sellers = {"A1SCAMMER": "Cheap Cards", "A2OTHER": "Other"}
+            settings.save_blocked_sellers(path, sellers)
+            view = menu.menu_view(set(), set(), sellers)
+            self.assertEqual([o.label for o in view.children[2].options], ["Cheap Cards", "Other"])
+            interaction = self.interaction(menu.SELLERS, ["A2OTHER"])
+            await menu.handle_menu(interaction, 1, path)
+            self.assertEqual(settings.blocked_sellers(path), {"A2OTHER": "Other"})
+        self.assertIn(
+            "Blocked Amazon sellers: 1",
+            interaction.response.edit_message.await_args.kwargs["content"],
+        )
+        self.assertEqual(len(menu.menu_view(set(), set(), {}).children), 2)
+
     def test_the_dashboard_says_what_is_paused(self):
         report = {**REPORT, "paused": ["Scan UK", "RTX 5080"]}
         self.assertIn(
             "⏸️ Not scanning: Scan UK, RTX 5080", dashboard.dashboard_embed(report).description
         )
         self.assertNotIn("Not scanning", dashboard.dashboard_embed(REPORT).description)
+        report = {**REPORT, "blocked_sellers": 2}
+        self.assertIn(
+            "🚫 Hiding 2 blocked Amazon sellers", dashboard.dashboard_embed(report).description
+        )
 
 
 if __name__ == "__main__":

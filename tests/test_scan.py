@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from meimei.models import Availability, Category, Offer, RamTier, Retailer
-from meimei.scan import fakes, ranking, scanner, settings, state
+from meimei.scan import fakes, ranking, scanner, sellers, settings, state
 from meimei.scan.targets import Thresholds
 from meimei.stores import fx
 from meimei.stores.fetch import Catalog
@@ -212,15 +212,119 @@ class FakePoster:
         self.sent = []
         self.restocks = []
         self.deleted = []
+        self.sellers = []
 
-    def notify(self, offer, cents, delivered, target, restock=False):
+    def notify(self, offer, cents, delivered, target, restock=False, seller=None):
         (self.restocks if restock else self.sent).append((offer.url, cents, target))
+        self.sellers.append(seller)
 
     def delete_message(self, message_id):
         self.deleted.append(message_id)
 
 
 class ScanTests(unittest.TestCase):
+    def setUp(self):
+        # No test reads a real Amazon product page.
+        lookup = patch.object(sellers.fetch, "seller", return_value=None)
+        self.seller_lookup = lookup.start()
+        self.addCleanup(lookup.stop)
+
+    def scan(self, stores, poster, scans=1, blocked_sellers=None):
+        with TemporaryDirectory() as directory:
+            environment = {"XDG_STATE_HOME": directory, "XDG_CONFIG_HOME": directory}
+            with (
+                patch.dict(os.environ, environment),
+                patch.object(scanner, "fetch_all", stores),
+                patch.object(scanner.fx, "fetch", side_effect=OSError("offline")),
+            ):
+                if blocked_sellers:
+                    settings.save_blocked_sellers(settings.path_for(1), blocked_sellers)
+                for _ in range(scans):
+                    scanner.check(3, poster)
+                path = Path(directory) / "ram-gpu-watch" / "discord-1.scan.json"
+                return json.loads(path.read_text())
+
+    def test_amazon_alerts_name_the_seller_and_blocked_sellers_are_hidden(self):
+        cheap = offer(
+            Retailer.AMAZON_DE,
+            70_000,
+            id="B0SCAM0001",
+            title="Radeon RX 9070 XT",
+            url="https://www.amazon.de/dp/B0SCAM0001",
+        )
+        pricey = replace(cheap, id="B0REAL0001", price=99_000, url="https://www.amazon.de/dp/R")
+        prices = [70_000]
+
+        def stores(pages, *_):
+            yield GPU, Retailer.AMAZON_DE, Catalog([replace(cheap, price=prices[-1]), pricey])
+
+        def seller(_, asin):
+            return ("A1SCAMMER", "Cheap Cards") if "SCAM" in asin else ("A2SHOP", "Shop")
+
+        self.seller_lookup.side_effect = seller
+        poster = FakePoster()
+        report = self.scan(stores, poster, scans=2)
+        self.assertEqual(poster.sent, [(cheap.url, 70_000, 85_000)])
+        self.assertEqual(poster.sellers, [sellers.Seller("A1SCAMMER", "Cheap Cards")])
+        # Only the listing that could alert is looked up, and only once at the same price.
+        self.seller_lookup.assert_called_once_with(Retailer.AMAZON_DE, "B0SCAM0001")
+        self.assertEqual(report["amazon_best"][0]["url"], cheap.url)
+
+        poster = FakePoster()
+        report = self.scan(stores, poster, blocked_sellers={"A1SCAMMER": "Cheap Cards"})
+        self.assertEqual(poster.sent, [])
+        self.assertEqual(report["amazon_best"][0]["url"], pricey.url)
+        self.assertEqual(report["blocked_sellers"], 1)
+
+    def test_typed_sellers_hide_the_cheapest_dashboard_listings_too(self):
+        def gpu(asin, price):
+            url = f"https://www.amazon.fr/dp/{asin}"
+            return offer(Retailer.AMAZON_FR, price, id=asin, title="RX 9070 XT", url=url)
+
+        # All above the €850 target, so none of them would alert.
+        listings = [gpu("B0SCAM0001", 90_000), gpu("B0SCAM0002", 91_000), gpu("B0REAL0001", 95_000)]
+        names = {"B0SCAM0001": "Cheap  CARDS", "B0SCAM0002": "cheap cards", "B0REAL0001": "Shop"}
+
+        def stores(pages, *_):
+            yield GPU, Retailer.AMAZON_FR, Catalog(listings)
+
+        self.seller_lookup.side_effect = lambda _, asin: (f"A{asin[-4:]}X", names[asin])
+        report = self.scan(stores, FakePoster())
+        self.assertEqual(report["amazon_best"][0]["url"], listings[0].url)
+        self.assertEqual(self.seller_lookup.call_count, 0)
+
+        key, label = settings.typed_seller("Cheap Cards")
+        report = self.scan(stores, FakePoster(), blocked_sellers={key: label})
+        self.assertEqual(report["amazon_best"][0]["url"], listings[2].url)
+        self.assertEqual(self.seller_lookup.call_count, 3)
+
+    def test_a_failed_seller_lookup_still_alerts(self):
+        gpu = offer(Retailer.AMAZON_IE, 70_000, title="Radeon RX 9070 XT")
+
+        def stores(pages, *_):
+            yield GPU, Retailer.AMAZON_IE, Catalog([gpu])
+
+        self.seller_lookup.side_effect = OSError("blocked")
+        poster = FakePoster()
+        self.scan(stores, poster)
+        self.assertEqual((len(poster.sent), poster.sellers), (1, [None]))
+
+    def test_seller_lookups_are_limited_per_scan_and_reused(self):
+        listings = [
+            offer(Retailer.AMAZON_IT, 70_000 + n, id=f"B0CARD{n:04}", title="RX 9070 XT")
+            for n in range(sellers.MAX_LOOKUPS + 3)
+        ]
+        self.seller_lookup.return_value = ("A2SHOP", "Shop")
+        with TemporaryDirectory() as directory:
+            cache = sellers.Sellers(Path(directory) / "sellers.json")
+            found = [cache.find(listing) for listing in listings]
+            self.assertEqual(found.count(None), 3)
+            cache.save()
+            again = sellers.Sellers(Path(directory) / "sellers.json")
+            self.assertEqual(again.known(listings[0]), sellers.Seller("A2SHOP", "Shop"))
+            self.assertIsNone(again.known(replace(listings[0], price=1)))
+        self.assertEqual(self.seller_lookup.call_count, sellers.MAX_LOOKUPS)
+
     def test_a_scan_alerts_once_and_saves_its_results(self):
         gpu = offer(Retailer.PARADIGIT, 70_000, title="Radeon RX 9070 XT")
 
@@ -401,13 +505,32 @@ class ScanSettingsTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "settings.json"
             self.assertEqual(settings.read(path), (set(), set()))
+            settings.save_blocked_sellers(path, {"A1SCAMMER": "Cheap Cards"})
             settings.save(path, {Retailer.SCAN}, {Category.RTX_5080})
+            self.assertEqual(settings.blocked_sellers(path), {"A1SCAMMER": "Cheap Cards"})
             self.assertEqual(settings.read(path), ({Retailer.SCAN}, {Category.RTX_5080}))
             path.write_text(json.dumps({"off_stores": ["CexIe", "Scan"], "off_parts": ["PS5"]}))
             self.assertEqual(settings.read(path), ({Retailer.SCAN}, set()))
         self.assertEqual(
             settings.paused_labels({Retailer.SCAN}, {Category.RTX_5080}), ["Scan UK", "RTX 5080"]
         )
+
+    def test_sellers_can_be_typed_as_an_id_a_link_or_a_name(self):
+        link = "https://www.amazon.de/sp?ie=UTF8&seller=a7p7eauwu945g&asin=B0F11KQQF4"
+        self.assertEqual(settings.typed_seller(link), ("A7P7EAUWU945G", "A7P7EAUWU945G"))
+        shop = "https://www.amazon.it/s?me=A9B1VBHEHY161&marketplaceID=APJ6JRA9NG5V4"
+        self.assertEqual(settings.typed_seller(shop)[0], "A9B1VBHEHY161")
+        self.assertEqual(settings.typed_seller(" A1REI7L793A0K5 ")[0], "A1REI7L793A0K5")
+        self.assertEqual(settings.typed_seller("ALLCAPS"), ("name:allcaps", "ALLCAPS"))
+        key, label = settings.typed_seller("  **39SellStreet**  ")
+        self.assertEqual((key, label), ("name:39sellstreet", "39SellStreet"))
+        blocked = {key: label, "A7P7EAUWU945G": "ProComponentes"}
+        self.assertTrue(settings.is_blocked(sellers.Seller("A1X", "39sellstreet"), blocked))
+        self.assertTrue(settings.is_blocked(sellers.Seller("A7P7EAUWU945G", "PRO"), blocked))
+        self.assertFalse(settings.is_blocked(sellers.Seller("A1X", "Amazon"), blocked))
+        self.assertFalse(settings.is_blocked(None, blocked))
+        with self.assertRaises(ValueError):
+            settings.typed_seller(" ** ")
 
     def test_stores_and_parts_that_are_off_are_never_fetched(self):
         calls = []
