@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from enum import Enum, IntEnum
 
-RAM_CAPACITIES = (8, 16, 32, 64)
+RAM_CAPACITIES = (8, 16, 24, 32, 48, 64, 96)
 CPU_MODELS = ("9850X3D", "9800X3D")
 PARADIGIT_DELIVERY = 995
 _CPU_MODEL = re.compile(r"\b(?:ryzen[\s™®]*7[\s™®]*)?(9850|9800)\s*x3d\b", re.I)

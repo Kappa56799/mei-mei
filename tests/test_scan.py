@@ -103,7 +103,11 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(
             best.watch_labels(),
             ["RX 9070 XT", "RTX 5080", "RTX 5070 Ti", "Ryzen 7 9850X3D", "Ryzen 7 9800X3D"]
-            + [f"{size} GB DDR5 · {tier}" for size in (8, 16, 32, 64) for tier in ("Good", "Mid")],
+            + [
+                f"{size} GB DDR5 · {tier}"
+                for size in (8, 16, 24, 32, 48, 64, 96)
+                for tier in ("Good", "Mid")
+            ],
         )
 
     def test_failed_amazon_checks_only_fill_missing_comparisons(self):
