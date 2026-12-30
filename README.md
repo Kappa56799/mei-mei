@@ -113,7 +113,7 @@ A link or ID is the safest choice, because names aren't unique.
 | 🟢 Good | 6000 MT/s or faster | CL36 or lower | 6000 CL30 |
 | 🟡 Mid | 5600 MT/s or faster | CL40 or lower | 5600 CL40 |
 
-Everything else is hidden, **including listings whose title doesn't state both speed and CL**. Laptop (SO-DIMM) memory is always excluded. Sizes are for the whole kit, so 2×16 GB counts as 32 GB.
+Everything else is hidden, **including listings whose title doesn't state both speed and CL**. Laptop (SO-DIMM) memory is always excluded. Sizes are for the whole kit, so 2×16 GB counts as 32 GB. The dashboard shows 8, 16, 24, 32, 48, 64 and 96 GB kits, plus any other size you give a target in `alerts.json`.
 
 ## Price targets
 
@@ -127,6 +127,7 @@ An alert fires when a price is **below** the target. The defaults are:
 | 16 GB RAM | €150 |
 | 32 GB RAM | €300 |
 | 64 GB RAM | €600 |
+| 8, 24, 48 and 96 GB RAM | None: shown on the dashboard, but no alerts |
 | Ryzen 7 9850X3D | €350 |
 | Ryzen 7 9800X3D | €300 |
 
@@ -174,7 +175,7 @@ Add these to the end of the run command, for example `uv run --no-dev --env-file
 | `--interval <minutes>` | 5 | Time between scans |
 | `--pages <number>` | 3 | Most catalog pages to read per category at each store |
 
-Scan UK always reads one page. Amazon runs its own searches instead: one per GPU and five RAM searches (general, 8, 16, 32 and 64 GB), reading 3 results pages of each, plus one page for each CPU target. A blocked Amazon page skips only the rest of its own search.
+Scan UK always reads one page. Amazon runs its own searches instead: one per GPU and eight RAM searches (general, 8, 16, 24, 32, 48, 64 and 96 GB), reading 3 results pages of each, plus one page for each CPU target. A blocked Amazon page skips only the rest of its own search.
 
 To scan once, post any alerts and exit:
 

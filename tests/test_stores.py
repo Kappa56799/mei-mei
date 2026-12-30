@@ -17,6 +17,9 @@ class ModelTests(unittest.TestCase):
             ("DDR5 16 GB DIMM", "", 16),
             ("DDR5 2×16 GB kit", "", 32),
             ("DDR5 DIMM 32GB", "2 x 32 GB", 64),
+            ("DDR5 24GB 6000MHz CL36", "", 24),
+            ("DDR5 48GB (2x24GB) 6000MHz CL30", "", 48),
+            ("DDR5 96GB Kit 2 x 48GB 6400MT/s CL32", "", 96),
             ("DDR5 16 GB / 32 GB", "", None),
             ("DDR5 6000 MT/s", "", None),
         ]:
@@ -82,9 +85,9 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(RAM.ram_capacity(title), 32)
 
     def test_amazon_searches_ram_generally_and_by_capacity(self):
-        queries = ["DDR5+RAM", "8GB+DDR5+RAM", "16GB+DDR5+RAM", "32GB+DDR5+RAM", "64GB+DDR5+RAM"]
+        queries = ["DDR5+RAM"] + [f"{size}GB+DDR5+RAM" for size in (8, 16, 24, 32, 48, 64, 96)]
         self.assertEqual(
-            [page_url(Retailer.AMAZON_DE, RAM, page) for page in range(1, 16)],
+            [page_url(Retailer.AMAZON_DE, RAM, page) for page in range(1, 25)],
             [
                 f"https://www.amazon.de/s?k={query}&i=computers{more}"
                 for query in queries
@@ -453,11 +456,11 @@ class AmazonFetchTests(unittest.TestCase):
     def test_a_blocked_page_skips_only_the_rest_of_its_search(self):
         blocked = ValueError("Amazon search results unavailable")
         ram = "Corsair 32GB DDR5 RAM 6000MHz CL30"
-        pages = {page: amazon_gpu(f"B00000{page:04d}", ram) for page in range(1, 16)}
+        pages = {page: amazon_gpu(f"B00000{page:04d}", ram) for page in range(1, 25)}
         pages[2] = blocked  # the general RAM search, page 2
         pages[7] = blocked  # the 16 GB search, page 1
         catalog, requested = self.fetch(pages, RAM)
-        self.assertEqual(requested, [1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15])
+        self.assertEqual(requested, [1, 2, 4, 5, 6, 7] + list(range(10, 25)))
         self.assertIn("catalog page 2", catalog.warning)
         self.assertIn("and 1 more", catalog.warning)
 
